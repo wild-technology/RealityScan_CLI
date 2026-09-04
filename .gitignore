@@ -37,3 +37,8 @@ __pycache__/
 # publish_cesium.py staging (local-frame mesh copies) and the ion probe
 _cesium_local/
 _probe_cesium/
+
+# Machine-specific the automation session context, loaded alongside CONTRIBUTING.md (per-box paths, never committed)
+CONTRIBUTING.local.md
+# pytest's own cache directory
+.pytest_cache/
