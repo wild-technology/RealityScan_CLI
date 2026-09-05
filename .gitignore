@@ -42,3 +42,4 @@ _probe_cesium/
 CONTRIBUTING.local.md
 # pytest's own cache directory
 .pytest_cache/
+/.agent/.last_compact
