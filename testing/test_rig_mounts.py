@@ -20,8 +20,12 @@ on two different mounts (10 deg vs 0 deg since the 2026-08-14 correction; they
 were 35 deg apart before it), so keying geometry off camera_registry.identify()
 would silently rewrite every legacy dataset.
 
-Values below are the ones in force on 2026-07-26. If a change is intended,
-change them here deliberately - that is the point.
+Values below are the ones in force on 2026-07-26, except the legacy
+pitch accuracies: 15 deg for camupper/cammid/camlower since the owner's
+decision of 2026-10-06 (they were 10/10/5; HANDOFF 2026-10-03 decision 9;
+FINDINGS 2026-10-06). testing/test_alignment_accuracies.py holds every
+writer to the 15 deg floor. If a change is intended, change them here
+deliberately - that is the point.
 
 Run:  py -3.13 -m pytest testing/test_rig_mounts.py
 """
@@ -49,9 +53,9 @@ from modules.georeference.georeference_images import (  # noqa: E402
 # family -> (lever arm (fwd, lat, down), pitch offset deg, pitch accuracy deg)
 EXPECTED = {
     'zeuss': ((0.5, 0.0, 0.5), 30.0, 30.0),
-    'legacy_camupper': ((1.0, 0.0, 0.0), 70.0, 10.0),
-    'legacy_cammid': ((1.0, 0.0, 1.0), 20.0, 10.0),
-    'legacy_camlower': ((1.0, 0.0, 1.0), 10.0, 5.0),
+    'legacy_camupper': ((1.0, 0.0, 0.0), 70.0, 15.0),
+    'legacy_cammid': ((1.0, 0.0, 1.0), 20.0, 15.0),
+    'legacy_camlower': ((1.0, 0.0, 1.0), 10.0, 15.0),
     'wca_port': ((1.0, 0.0, 1.0), 0.0, 15.0),
     'wca_cinema': ((1.0, 0.0, 0.0), 0.0, 15.0),
     'wca_upper': ((1.0, 0.0, 0.0), 45.0, 15.0),

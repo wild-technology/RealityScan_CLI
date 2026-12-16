@@ -208,6 +208,7 @@
       ]
     },
     {
+      "_comment": "Legacy p_acc is 15 deg for this row, legacy_cammid and legacy_camlower: the owner's decision of 2026-10-06 (HANDOFF 2026-10-03 decision 9; FINDINGS 2026-10-06). They were 10/10/5, below the 15 deg floor of the 2026-07-26 owner decision, which had not addressed them. Tilts unchanged. Mirrors georeference_images.MOUNTS (test_rig_mounts.py).",
       "family": "legacy_camupper",
       "pattern": "^camupper",
       "camera": "starboard",
@@ -217,7 +218,7 @@
         "lat": 0.0,
         "down": 0.0,
         "pitch": 70.0,
-        "p_acc": 10.0
+        "p_acc": 15.0
       },
       "timestamp_formats": [
         "%Y%m%d%H%M%S",
@@ -234,7 +235,7 @@
         "lat": 0.0,
         "down": 1.0,
         "pitch": 20.0,
-        "p_acc": 10.0
+        "p_acc": 15.0
       },
       "timestamp_formats": [
         "%Y%m%d%H%M%S",
@@ -251,7 +252,7 @@
         "lat": 0.0,
         "down": 1.0,
         "pitch": 10.0,
-        "p_acc": 5.0
+        "p_acc": 15.0
       },
       "timestamp_formats": [
         "%Y%m%d%H%M%S",

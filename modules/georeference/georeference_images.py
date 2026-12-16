@@ -47,9 +47,17 @@ MOUNTS: dict[str, dict | None] = {
     # stay separate so each cruise's mount remains independently editable.
     'sony_stillcam': {'fwd': 1.0, 'lat': 0.0, 'down': 1.0, 'pitch': 0.0, 'p_acc': 15.0},
     'na168_stillcam': {'fwd': 1.0, 'lat': 0.0, 'down': 1.0, 'pitch': 0.0, 'p_acc': 15.0},
-    'legacy_camupper': {'fwd': 1.0, 'lat': 0.0, 'down': 0.0, 'pitch': 70.0, 'p_acc': 10.0},
-    'legacy_cammid': {'fwd': 1.0, 'lat': 0.0, 'down': 1.0, 'pitch': 20.0, 'p_acc': 10.0},
-    'legacy_camlower': {'fwd': 1.0, 'lat': 0.0, 'down': 1.0, 'pitch': 10.0, 'p_acc': 5.0},
+    # Legacy pitch accuracies: 15 deg, the owner's decision of 2026-10-06
+    # (HANDOFF 2026-10-03 decision 9; FINDINGS 2026-10-06). They were
+    # camupper/cammid 10, camlower 5 (the pre-2026-07 values commit 073482a
+    # kept), below the 15 deg floor of the 2026-07-26 owner decision, which
+    # had not addressed them. 15 matches PD-0/PD-0b (3-5 deg fragmented, 15
+    # gained on the Port and Cinema bodies: rs-reference 07 sec. 6.1, 6.4).
+    # These rows write every legacy cruise's flight log (camupper*/cammid*/
+    # camlower*, e.g. NA173). Tilts unchanged.
+    'legacy_camupper': {'fwd': 1.0, 'lat': 0.0, 'down': 0.0, 'pitch': 70.0, 'p_acc': 15.0},
+    'legacy_cammid': {'fwd': 1.0, 'lat': 0.0, 'down': 1.0, 'pitch': 20.0, 'p_acc': 15.0},
+    'legacy_camlower': {'fwd': 1.0, 'lat': 0.0, 'down': 1.0, 'pitch': 10.0, 'p_acc': 15.0},
     # WCA Port/Cinema lever arms are VALIDATED on two independent metrically
     # sound solves (bow c2, zone_2/PD-2b): C above P by +1.12 m and +1.03 m
     # against the +1.00 m implied here. Do NOT flatten them to equal height on
