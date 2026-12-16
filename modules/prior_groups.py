@@ -13,7 +13,7 @@ so nothing is ever written into the image tree.
 
 WHY THIS EXISTS
 ---------------
-FINDINGS.md recorded "XMP calibration sidecars are the ONLY way to separate
+docs/log/FINDINGS-2026-Q3.md recorded "XMP calibration sidecars are the ONLY way to separate
 EXIF-identical cameras" (WCA rendered JPGs share one Z CAM E2-F6 model
 string and carry no focal tag). That is SUPERSEDED: `-setPriorCalibrationGroup`
 and `-setPriorLensGroup` set exactly the same two groups per selection, and

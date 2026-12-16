@@ -222,9 +222,9 @@ STATUS_CALL_TIMEOUT_SECONDS = 60
 #   'D:\NA167^b\exports'              -> 'D:\NA167b\exports'  (caret eaten)
 #   'D:\dive\a=b\exports'             -> split; every later positional shifts
 #   'D:\dive\with,comma\final'        -> split
-# CONTRIBUTING.md hard rule 8 names this trap for delimited DATA; nothing enforced
-# it for PATHS, which is exactly what a fresh user supplies ("NA167, dive 2",
-# "Wreck & Debris" are ordinary expedition folder names).
+# CONTRIBUTING.md hard rule 8 names this trap for delimited DATA; nothing
+# enforced it for PATHS, which is exactly what a fresh user supplies ("NA167,
+# dive 2", "Wreck & Debris" are ordinary expedition folder names).
 #
 # ':' and '\' are absent deliberately - every argument here is a Windows
 # path. '%' and '!' ARE included: %VAR% expands at parse time and ! expands
@@ -249,7 +249,8 @@ def assert_bat_safe(args, script_name: str = '') -> None:
                 f'metacharacter(s) {bad} that cmd splits, eats or EXECUTES '
                 f'silently (the process still returns 0): {arg!r}. '
                 'Rename the folder/component, or pass the value through a '
-                'file or an environment variable (CONTRIBUTING.md hard rule 8).')
+                'file or an environment variable (CONTRIBUTING.md hard '
+                'rule 8).')
 
 
 def _rs_preflight():

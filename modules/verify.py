@@ -2,7 +2,7 @@
 
 ONE call that answers what previously took a session of grepping logs,
 diffing manifests and re-deriving verdicts by hand. Written for the
-agent-driven lane (an LLM reading a fixed schema) but equally usable by a
+agent-driven lane (a program reading a fixed schema) but equally usable by a
 human or a monitor.
 
 Why this exists as its own module rather than as prose in a runbook: the

@@ -1,8 +1,8 @@
 :: ARCHIVED 2026-10-04 - owner answer 2026-10-04 ("yes": archive the other
 :: one-off scripts, HANDOFF 2026-10-03 decision 10).
 :: The one-click launcher of testing/run_zone9_tests.py (03c8593,
-:: 2026-07-21), archived beside it; its plan, testing/TEST_PLAN.md,
-:: stays in testing/. Nothing else called it.
+:: 2026-07-21), archived beside it; its plan is docs/history/TEST_PLAN.md.
+:: Nothing else called it.
 :: Everything below this header is the file as it left testing/, byte for
 :: byte. FINDINGS 2026-10-04 [HARNESS].
 @echo off

@@ -6,7 +6,7 @@
 :: only callers, run_on2026_run2.py and run_on2026_union.py, were
 :: archived 2026-10-04 (../campaign_drivers/); nothing in production
 :: reached it. Its rs_preflight.WORKFLOWS row (reconstructs=True) was
-:: removed with the move; the launch guard still refuses it by name.
+:: removed with the move.
 :: Everything below this header is the file as it left Scripts, byte for
 :: byte. FINDINGS 2026-10-06.
 @echo off

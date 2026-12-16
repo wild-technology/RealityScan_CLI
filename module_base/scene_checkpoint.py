@@ -5,7 +5,7 @@ Lifted verbatim from grow_zone.py (2026-07-24) so the cross-zone merge
 driver shares the SAME battle-tested restore path instead of forking it
 ("checkpoint/rollback validated in anger", FINDINGS 2026-07-24).
 grow_zone.py re-exports these names; both drivers must keep importing
-from here (single implementation, hard-rule spirit of CONTRIBUTING.md #1).
+from here (single implementation, spirit of CONTRIBUTING.md hard rule 1).
 
 Design (owner-mandated): a checkpoint is a plain file copy of the
 .rsproj plus its companion data folder. Deliberately NOT an

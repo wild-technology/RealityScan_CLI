@@ -1,15 +1,6 @@
 /.idea
-/__pycache__
 /.vscode
 /.vs
-
-/module_base/__pycache__
-/modules/__pycache__
-/modules/extract_images/__pycache__
-/modules/georeference/__pycache__
-/modules/image_batcher/__pycache__
-/modules/realityscan_interface/__pycache__
-/modules/preprocess_images/__pycache__
 
 # Runtime marker files written by the RealityScan instance / ErrorWriter hook
 # (namespaced per instance, e.g. errors_RS1.txt)
@@ -26,8 +17,6 @@
 /rs_settings.json.corrupt
 
 main.py.lprof
-/archive/colmap/__pycache__
-/testing/__pycache__
 /modules/realityscan_interface/RS_CLI/Errors/*.dmp.metadata
 /modules/realityscan_interface/RS_CLI/Errors/expected_*.txt
 
@@ -39,8 +28,6 @@ __pycache__/
 _cesium_local/
 _probe_cesium/
 
-# Machine-specific the automation session context, loaded alongside CONTRIBUTING.md (per-box paths, never committed)
-CONTRIBUTING.local.md
 # pytest's own cache directory
 .pytest_cache/
 
@@ -51,3 +38,6 @@ CONTRIBUTING.local.md
 
 # Per-instance model-measure reports written by GenerateModel.bat
 /modules/realityscan_interface/RS_CLI/Errors/measure_*.html
+
+# Machine-specific notes (per-box paths and interpreters), never committed
+*.local.md

@@ -5,8 +5,8 @@ NA167 H2075 is exported under the UTM twin of its zone and relabelled to its
 real one by modules.hemisphere_relabel (owner remedy (A), 2026-10-03, of
 FINDINGS 2026-10-02 [NA167 H2075]). plan_placement places such a mesh
 correctly from its relabelled labels; before this check it said nothing
-about the edit, where publish_nira logs it (integration 2026-10-03, the
-relabel engineer's request). The provenance is logged and goes into the
+about the edit, where publish_nira logs it (integration 2026-10-03, at the
+relabel change's request). The provenance is logged and goes into the
 plan; a sidecar edited after its relabel refuses the publish.
 
 Hermetic: the relabel tool's own synthetic tree (testing/

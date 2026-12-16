@@ -1,0 +1,11 @@
+# Lint standard for this repository. Run from the repo root:
+#   py -3.13 -m pip install ruff
+#   py -3.13 -m ruff check --no-cache .
+# archive/ holds retired scripts kept for provenance and is not linted.
+
+[tool.ruff]
+target-version = "py313"
+extend-exclude = ["archive"]
+
+[tool.ruff.lint]
+select = ["F", "E9"]

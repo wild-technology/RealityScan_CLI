@@ -20,12 +20,13 @@ it is repeated here with its tag rather than cross-referenced away.
 **Tags:** [OFFICIAL] shipped Help · [VERIFIED] measured in production here ·
 [CONTRADICTED] docs vs observation · [UNDOCUMENTED] · [INFERRED] · [OPEN]
 
-**Citation keys used here.** `FINDINGS <date>` = the repo-root `FINDINGS.md` entry with
-that date. `NA167 #n` = the frozen numbered log `testing/FINDINGS.md` (#1–31).
-`NA167 Bn` = the bug list in `testing/NA167_SESSION_NOTES.md` §2 — **note that source
+**Citation keys used here.** `FINDINGS <date>` = the entry with that date in `docs/log/FINDINGS.md`
+(from 2026-10-01) or `docs/log/FINDINGS-2026-Q3.md` (earlier, frozen). `NA167 #n` = the frozen numbered log `docs/history/TESTING_FINDINGS.md` (#1–31).
+`NA167 Bn` = the bug list in `docs/history/NA167_SESSION_NOTES.md` §2 — **note that source
 reuses `B10` and `B11` for two different findings each**, so every `Bn` citation in this
 document names its subject (e.g. "NA167 B10 (LF endings)" vs "NA167 B10 (ordinal XMP)").
-`HANDOFF <item>` = `HANDOFF.md`. Help topics are cited by their converted path, e.g.
+`HANDOFF <item>` = `docs/log/HANDOFF.md` (sections from 2026-10) or
+`docs/history/HANDOFF-archive.md` (earlier sections). Help topics are cited by their converted path, e.g.
 `appbasics/allcommands` = `Help/en-US/appbasics/allcommands.htm`.
 
 ---
@@ -206,10 +207,10 @@ def wait_for_instance_shutdown(self, timeout=None):
   to: it may be hours into an old operation with the marker hooks still armed, so
   attaching would queue behind that work and mix its results into ours
   [VERIFIED-as-design: realityscan_cli.py].
-- **[CONTRADICTED — internal]** `CONTRIBUTING.md` hard rule 3 documents the shutdown bound as
-  300 s; the code uses `SHUTDOWN_VERIFY_TIMEOUT_SECONDS = 900` and `HANDOFF.md`
-  verification item 5 calls it "the 15-min bound". Two of three agree at 900 s and the
-  code is authoritative for behavior; `CONTRIBUTING.md` is stale
+- **[CONTRADICTED — internal]** The contributor notes' hard rule 3 once documented the shutdown bound as
+  300 s; the code uses `SHUTDOWN_VERIFY_TIMEOUT_SECONDS = 900` and `docs/history/HANDOFF-archive.md`
+  verification item 5 calls it "the 15-min bound". Two of three agreed at 900 s and the
+  code is authoritative for behavior; the rule now defers to the code constants
   [VERIFIED: realityscan_cli.py lines 190–191; HANDOFF verification item 5].
 - The bound is **overridable without editing code**: `wait_for_instance_shutdown` reads
   `realityscan`/`shutdown_timeout` from `rs_settings.json` and falls back to 900 s
@@ -228,7 +229,7 @@ Reproduced **byte-for-byte identically** in all twelve workflow scripts: `AlignZ
 `MergeZoneComponents.bat`, `GenerateModel.bat`, `ExportDeliverables.bat`, `GrowZone.bat`,
 `AlignImageList.bat`, `SequentialAlignGrow.bat`, `SaveProjectCopy.bat`,
 `ProbeLockAlign.bat`, `ProbeSubsetAlign.bat`, `ProbeSubsetAlign2.bat`, and the deprecated
-`AlignImagesFromFolder.bat` (kept only for `testing/run_zone9_tests.py`)
+`AlignImagesFromFolder.bat` (kept only for `archive/campaign_drivers/run_zone9_tests.py`)
 [VERIFIED-by-inspection: RS_CLI/Scripts/*.bat, 2026-08-04]. (Six of the twelve are archived
 in `archive/legacy_scripts/` since: `AlignImageList`, `SequentialAlignGrow` and the three
 probes on 2026-08-07, `AlignImagesFromFolder` with its zone_9 harness on 2026-10-04.) Only the leading comment
@@ -844,7 +845,7 @@ Not in the table and deliberately so: `AlignImagesFromFolder.bat` (`%1` input di
 component output dir, `%3` flight log, `%4` flight-log params, `%5` generate model, `%6`
 cull polygons, `%7` scene name, `%8` texture model, `%9` simplify model) is **DEPRECATED**
 — it is the pre-consolidation workflow, exhausts all nine slots on booleans, and survived
-only because `testing/run_zone9_tests.py` still called it; both were archived on 2026-10-04
+only because `archive/campaign_drivers/run_zone9_tests.py` still called it; both were archived on 2026-10-04
 (`archive/legacy_scripts/`, `archive/campaign_drivers/`; FINDINGS 2026-10-04 [HARNESS]).
 Do not build on it; `AlignZone.bat`
 plus `GenerateModel.bat` is the supported split [VERIFIED: FINDINGS 2026-07-28 deprecation
@@ -1508,7 +1509,7 @@ call :run -save "F:\na156_h2024_v2\aligned_components\zone_1\zone_1.rsproj" || g
 
 **[CONTRADICTED — internal, RESOLVED] on `appIncSubdirs`.** The NA167 revised-docs entry
 for `-addFolder` reads "in our 2.2 build subfolders were included **without** setting the
-key (zone_13: `wca/` + `zeuss/` both imported)" [testing/NA167_SESSION_NOTES §1] and is
+key (zone_13: `wca/` + `zeuss/` both imported)" [docs/history/NA167_SESSION_NOTES §1] and is
 still on file that way; the H2023 line observed the opposite on the same product version —
 `Added 0 layer images` in the log snapshot, every flight-log row failing `err:18002`, the
 run finishing "successfully" in 25 s. **The reconciliation is recorded and settles it:**
@@ -1553,7 +1554,7 @@ paths. Consequences, in order of severity:
      SUCCESS with the "merged" component being exactly the biggest input
      [VERIFIED: NA167 #23–#26, 2026-07-24].
    - **Content overlap fuses under BOTH mechanisms, with or without shared paths.** Probe
-     D7 (`testing/probe_d7.py`, smoke fixture): `zone_c` (78 cams) + `zone_d_c0` (42 cams),
+     D7 (`archive/campaign_drivers/probe_d7.py`, smoke fixture): `zone_c` (78 cams) + `zone_d_c0` (42 cams),
      **zero shared basenames and zero shared paths**, same seafloor strip → one
      120-camera component ("Finalizing 1") both *without* any flight log in the merge
      scene and *with* union log + `-update`; `-align` + rematch fused the 118+62 pair to
@@ -1598,7 +1599,7 @@ imagelist); **zone_4** 90.1 % (1,438/1,596) vs 91.0 % (1,453)
 free at the registration level and is decided entirely by the merge and accounting
 consequences above.
 
-Driver skeleton (the shape of `testing/run_h2024_v2.py`):
+Driver skeleton (the shape of `archive/campaign_drivers/run_h2024_v2.py`):
 
 ```python
 V2_ROOT         = r"F:\na156_h2024_v2"
@@ -1978,7 +1979,7 @@ layer, or both.
 | `PYTHONIOENCODING` | Python children | `utf-8` | Required when parsing UTF-8 sources; the console itself stays ASCII-only |
 
 [VERIFIED-by-inspection: RS_CLI/Scripts/*.bat, realityscan_cli.py, main.py, merge_zones.py,
-grow_zone.py, run_models.py, testing/run_h2024_v2.py, 2026-08-04; individual behaviours
+grow_zone.py, run_models.py, archive/campaign_drivers/run_h2024_v2.py, 2026-08-04; individual behaviours
 tagged in the sections above]
 
 Four knobs are **not** environment variables — they live in `rs_settings.json` (repo root,

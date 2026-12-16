@@ -184,7 +184,6 @@ def parse_arguments(argv, params, logger) -> None:
     Prompted values are persisted to rs_settings.json (section "main") and
     offered as the default on the next run - press enter to reuse them.
     """
-    str_to_bool = _str_to_bool
     parser = build_arg_parser(params)
     args = parser.parse_args(argv[1:])
 

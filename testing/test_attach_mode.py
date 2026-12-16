@@ -53,7 +53,7 @@ ERRORS_DIR = ''
 @pytest.fixture(autouse=True)
 def errors_dir(tmp_path, monkeypatch):
     """The launcher's marker and lock files go to tmp_path, never the
-    checkout's RS_CLI/Errors (testing.md). Written there, these tests
+    checkout's RS_CLI/Errors (docs/CONVENTIONS.md, Test suite). Written there, these tests
     created and deleted files beside a live run's markers, and two suite
     runs in one tree raced each other over the same names - the cause of
     two test_attach_mode failures seen during the 2026-10-02 review."""

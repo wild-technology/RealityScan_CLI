@@ -10,17 +10,17 @@ trap registry); keep them that way if they are ever touched.
 
 | Script | Why archived |
 |---|---|
-| `ProbeLockAlign.bat` | Hardening probe for cell U18 — RESOLVED as FAIL: `inpPose=3` is an Exact *prior*, not a lock; incremental align rejects it, so rollback stays the primary never-shrink mechanism (testing/ALIGN_MERGE_HARDENING_PLAN.md status update lines 15–21, 2026-07-23 9-boot probe session). |
+| `ProbeLockAlign.bat` | Hardening probe for cell U18 — RESOLVED as FAIL: `inpPose=3` is an Exact *prior*, not a lock; incremental align rejects it, so rollback stays the primary never-shrink mechanism (docs/history/ALIGN_MERGE_HARDENING_PLAN.md status update lines 15–21, 2026-07-23 9-boot probe session). |
 | `ProbeSubsetAlign.bat` | Hardening probe for cells U1/U19/U2 — RESOLVED: selectImage matches literal paths only (the regexp form this probe relied on does not match), editInputSelection works, align honors enable/disable (same status update). |
 | `ProbeSubsetAlign2.bat` | Inverse-ordering variant of the above (disable the complement instead of enabling the subset); same cells U1/U19/U2, same resolution. |
-| `AlignImageList.bat` | Retired by owner decision 2026-08-07 with zero callers — superseded by `AlignZone.bat` + `GrowZone.bat`. Carries an unfixed HANDOFF SHOULD-FIX by design (no AlignmentParams application, no deselect before exports; HANDOFF.md 2026-07-24 clean-sweep review backlog). |
+| `AlignImageList.bat` | Retired by owner decision 2026-08-07 with zero callers — superseded by `AlignZone.bat` + `GrowZone.bat`. Carries an unfixed HANDOFF SHOULD-FIX by design (no AlignmentParams application, no deselect before exports; docs/history/HANDOFF-archive.md 2026-07-24 clean-sweep review backlog). |
 | `SequentialAlignGrow.bat` | Retired by owner decision 2026-08-07 with zero callers — superseded by `AlignZone.bat` + `GrowZone.bat`. Same unfixed-by-design HANDOFF SHOULD-FIX as `AlignImageList.bat`. |
 
-## Arrived 2026-10-03 (owner answer: "If orphaned code or AI one-off run/patch, remove.")
+## Arrived 2026-10-03 (owner answer: remove orphaned code and one-off run/patch scripts)
 
 | Script | Why archived |
 |---|---|
-| `NightGrow.bat` | AI-written attach-only primitives for ONE overnight campaign (ON2026 workbench seed growth, 2026-08-11/12, commits 0c99eef..3c26139); its only caller, `testing/run_workbench_night.py`, is in `archive/campaign_drivers/`, and nothing in `main.py`, the drivers, wildscan or the skills reached it. Its mode dispatch had been broken since ef4a331 (2026-08-12): seedpass, mergefinal, addorphans and deletesecond ran an inline censuslight copy - no align, `NIGHTGROW OK censuslight`, `-exportXMP` poses left beside the images (hard rule 0). Its `rs_preflight.WORKFLOWS` row and the tests that drove it were removed with the move; the launch guard still refuses it by name. FINDINGS 2026-10-03 [HARNESS]. |
+| `NightGrow.bat` | One-off attach-only primitives for ONE overnight campaign (ON2026 workbench seed growth, 2026-08-11/12, commits 0c99eef..3c26139); its only caller, `testing/run_workbench_night.py`, is in `archive/campaign_drivers/`, and nothing in `main.py`, the drivers or wildscan reached it. Its mode dispatch had been broken since ef4a331 (2026-08-12): seedpass, mergefinal, addorphans and deletesecond ran an inline censuslight copy - no align, `NIGHTGROW OK censuslight`, `-exportXMP` poses left beside the images (hard rule 0). Its `rs_preflight.WORKFLOWS` row and the tests that drove it were removed with the move. FINDINGS 2026-10-03 [HARNESS]. |
 
 ## Arrived 2026-10-04 (owner answer 2026-10-04: "yes")
 
@@ -35,9 +35,7 @@ preflight lines every workflow gained before the move - so NOT identical
 to origin/main's last committed version). With each move went its
 `rs_preflight.WORKFLOWS` row (where it had one) and the test cases that ran
 it; `testing/test_rs_preflight.py` now holds each one out of Scripts and out
-of the table, and `.agent/hooks/guard_rs_launch.py` keeps every name so
-the archived copies cannot be run from a shell either
-(`testing/test_agent_hooks.py` proves it per file). FINDINGS 2026-10-04
+of the table. FINDINGS 2026-10-04
 [HARNESS]. Ten scripts arrived; the three files of the survey that stayed
 in Scripts are listed below the table.
 
@@ -54,13 +52,14 @@ answered says (a third, `ComputeModel.bat`, was archived 2026-10-06, below):
 
 - `FlushCache.bat` - listed under "Keep for now". It is a generic hand-run
   tool (the sanctioned headless flush, FINDINGS `[ON2026] 2026-08-09`), one
-  of the ten production scripts in `docs/AGENT_NATIVE_ROADMAP.md` sec. 1.8,
-  and HANDOFF decision 1 (whether to flush `C:\rs_cache\na167_agent`) is
+  of the ten production scripts, and HANDOFF decision 1 (whether to flush `C:\rs_cache\na167_agent`) is
   still open.
 - `GenerateModel.bat.before-7pass-adaptive` - the owner's untracked backup
   (2026-09-23) of the 2026-09-10 recipe. The question said to remove it
-  from Scripts once the 7-pass recipe is committed; that recipe is still
-  uncommitted, so the file stays where the owner put it, byte for byte.
+  from Scripts once the 7-pass recipe is committed; that condition is met
+  as of 2026-12-16, and whether to remove it is an open owner question.
+  Until the owner answers, the file stays where the owner put it, byte for
+  byte.
   (It was moved here with a header in the same pass and put back on review
   the same day; `testing/test_rs_preflight.py` now holds it in Scripts with
   the owner's bytes.)
@@ -71,7 +70,7 @@ FINDINGS 2026-10-04 [HARNESS], review entry.
 
 | Script | Why archived |
 |---|---|
-| `ComputeModel.bat` | The mesh-only front half of the ON2026 per-feature model chain (2026-08-08) and the one script with `RS_MESH_DETAIL=normal` (`-calculateNormalModel`, the half-resolution hull). Kept in Scripts on 2026-10-04 (the question listed it under "Keep for now"; an over-reaching archive that day was put back on review); archived now on the owner's answer of 2026-10-06 (HANDOFF 2026-10-06 sec. 2 item 3). Its only callers, `../campaign_drivers/run_on2026_run2.py` and `run_on2026_union.py`, were archived 2026-10-04. Header `:: ARCHIVED 2026-10-06`, body byte-identical (sha256 of the body `e372051fc64c72863f3643a51fc67e446d4dd6258d373fbc9b8b271ca02479f0`); its `rs_preflight.WORKFLOWS` row (`reconstructs=True`) was removed in one atomic write, its real-cmd gate cases and the cmd-loop emulation case went with it (GenerateModel.bat carries the identical `:applyReconstruction`), and the launch guard still refuses it by name. FINDINGS 2026-10-06. |
+| `ComputeModel.bat` | The mesh-only front half of the ON2026 per-feature model chain (2026-08-08) and the one script with `RS_MESH_DETAIL=normal` (`-calculateNormalModel`, the half-resolution hull). Kept in Scripts on 2026-10-04 (the question listed it under "Keep for now"; an over-reaching archive that day was put back on review); archived now on the owner's answer of 2026-10-06 (HANDOFF 2026-10-06 sec. 2 item 3). Its only callers, `../campaign_drivers/run_on2026_run2.py` and `run_on2026_union.py`, were archived 2026-10-04. Header `:: ARCHIVED 2026-10-06`, body byte-identical (sha256 of the body `e372051fc64c72863f3643a51fc67e446d4dd6258d373fbc9b8b271ca02479f0`); its `rs_preflight.WORKFLOWS` row (`reconstructs=True`) was removed in one atomic write, its real-cmd gate cases and the cmd-loop emulation case went with it (GenerateModel.bat carries the identical `:applyReconstruction`), and `test_rs_preflight.py` holds it out of Scripts. FINDINGS 2026-10-06. |
 
 ## Earlier arrivals
 

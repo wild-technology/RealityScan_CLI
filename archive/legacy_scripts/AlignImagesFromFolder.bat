@@ -6,8 +6,7 @@
 :: archived with it in archive/campaign_drivers/. It also runs
 :: -exportXMPForSelectedComponent, which writes poses beside the images
 :: (hard rule 0). Its rs_preflight.WORKFLOWS row and the tests that ran
-:: it were removed with the move; the launch guard still refuses it by
-:: name. The body carries the 2026-10-02/03 ports (the gate,
+:: it were removed with the move. The body carries the 2026-10-02/03 ports (the gate,
 :: :applyReconstruction, AlignZone all-keys loop).
 :: Everything below this header is the file as it left Scripts, byte for
 :: byte. FINDINGS 2026-10-04 [HARNESS].

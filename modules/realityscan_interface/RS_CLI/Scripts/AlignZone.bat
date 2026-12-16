@@ -3,7 +3,7 @@ setlocal
 :: Canonical per-zone alignment workflow (2026-07 consolidation of
 :: the retired single-folder workflow's chaining/CRS handling and
 :: AlignZonesSequentially.bat's settings application - see
-:: docs/settings-evaluation-2026-07.md).
+:: docs/history/settings-evaluation-2026-07.md).
 ::
 :: Aligns one zone as ONE scene and exports ALL resulting components
 :: (>= min size), not just the maximal one: underwater zones routinely
@@ -234,7 +234,7 @@ call :run -align || goto :fail
 
 :: Flight-log import leaves its matched images ACTIVELY SELECTED, and
 :: selection-driven exports under -silent then silently export NOTHING
-:: (the "Export Selection" dialog is auto-answered; see FINDINGS.md,
+:: (the "Export Selection" dialog is auto-answered; see docs/log/FINDINGS-2026-Q3.md,
 :: 2026-07-23). Clear the selection before every export step.
 call :run -deselectAllImages || goto :fail
 
@@ -260,7 +260,7 @@ if defined RS_PROJECTS_DIR if defined RS_PROJECT_LABEL (
 :: the workflow quits WITHOUT saving.
 :: Membership by SUCCESSIVE DIFFERENCE (2026-07-23 rework): only
 :: -exportXMP writes stem-named sidecars; -exportXMPForSelectedComponent
-:: is ALWAYS ordinal (FINDINGS.md). So each lap exports the stems of ALL
+:: is ALWAYS ordinal (docs/log/FINDINGS-2026-Q3.md). So each lap exports the stems of ALL
 :: remaining components (>= min size, still gated by the earlier
 :: setMinComponentSize), harvests them to identity_r<K>, then exports +
 :: deletes the maximal component. members(c<K>) = stems(r<K>) minus

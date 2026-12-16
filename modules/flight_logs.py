@@ -239,7 +239,7 @@ def write_flight_log_params(template_path: str, output_path: str,
     Two distinct hazards, both hit live, motivate this function:
 
     - Wrong ZONE: RealityScan mis-imports every trajectory silently when
-      the params XML declares the wrong zone (HANDOFF.md: NA173 logs were
+      the params XML declares the wrong zone (docs/history/HANDOFF-archive.md: NA173 logs were
       zone 57S while the template still said 4N) - so the zone must come
       from the flight log itself, never a hand-edited template.
     - Wrong FRAME (incident 2026-08-07): commit 902fcf7 promoted ON2026's

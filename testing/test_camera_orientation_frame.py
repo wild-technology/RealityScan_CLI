@@ -28,7 +28,7 @@ import pytest
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
 
-import geoall  # noqa: E402
+from tools import geoall  # noqa: E402
 from modules.georeference.georeference_images import (  # noqa: E402
     ASSUMED_MOUNT_DEFAULTS, GeoreferenceImages, MOUNTS,
     NO_ASSUMED_MOUNT_FAMILIES)

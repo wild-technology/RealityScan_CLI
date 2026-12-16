@@ -36,7 +36,7 @@ DEFAULT_SETTINGS_PATH = os.path.join(_REPO_ROOT, "rs_settings.json")
 # for an unattended/agent-driven run, where the same mechanism silently
 # carries one campaign's locations into another campaign's run - the
 # wizard-prefill and stale-settings incidents of 2026-08-08, and the
-# reason docs/AGENT_OPERATIONS.md sec.8 says "no rs_settings inheritance
+# reason docs/AGENT_OPERATIONS.md mandate 8 says "no rs_settings inheritance
 # unattended".
 #
 # With RS_NO_SETTINGS_INHERITANCE truthy, the STORE stops supplying

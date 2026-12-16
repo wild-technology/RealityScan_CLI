@@ -138,8 +138,8 @@ def test_every_stage_selection_produces_accepted_arguments(enabled, tmp_path):
 
 # Runs main.py as __main__ in a real process, with its SettingsStore
 # pointed at a file the test owns. main.py persists what it parses to
-# rs_settings.json, and the default is the REPOSITORY's (testing.md: never
-# the default store); run straight, this test rewrote <repo>/rs_settings.json
+# rs_settings.json, and the default is the REPOSITORY's (docs/CONVENTIONS.md,
+# Test suite: never the default store); run straight, this test rewrote <repo>/rs_settings.json
 # on every suite run, so two runs in one tree interfered (review
 # 2026-10-02). argv: [settings file, main.py, main.py's own arguments...].
 _MAIN_WITH_SCRATCH_SETTINGS = (

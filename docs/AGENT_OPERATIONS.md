@@ -1,26 +1,27 @@
-# Agent operations contract — mandatory when an AI agent "drives"
+# Driver operations contract — mandatory when a run is driven unattended
 
-Scope: any session where the owner has asked an AI agent to operate this
-pipeline ("pull this CLI and run it against this dataset", "run
+Scope: any session where the owner has handed operation of this pipeline
+to an automated driver or a delegated operator ("pull this CLI and run it against this dataset", "run
 autonomously", "drive"). These are MANDATES, not suggestions. Every rule
 below traces to a recorded incident in this program's fact bases — the
 citation is the reason the rule exists.
 
-CONTRIBUTING.md (auto-loaded) carries one-line pointers to the nine mandates;
-this document is the full text — see "The nine mandates" below — and wins
-on conflict (since 2026-09-03; before that the CONTRIBUTING.md section won).
-The `/drive-run` skill is the executable path.
+CONTRIBUTING.md carries one-line pointers to the nine mandates; this
+document is the full text — see "The nine mandates" below — and wins on
+conflict (since 2026-09-03).
 
 ## 0. Drive-start protocol (before the first write of any kind)
 
-1. Read CONTRIBUTING.md, this file, HANDOFF.md, and docs/PRODUCT_READINESS.md.
+1. Read CONTRIBUTING.md, this file, docs/log/HANDOFF.md, and
+   docs/PRODUCT_READINESS.md.
 2. Run the INTAKE below with the user and write the answers to a
    RUN_CHARTER in the agent workspace. The charter is DATA the code
    enforces, not only prose: scaffold it with
    `python -m modules.run_charter --init <results_root>/_agent/RUN_CHARTER.json`,
    fill it in with the user, `--validate` it, and export `RS_RUN_CHARTER`
-   for the session (that one variable arms the `.agent/` write guard and
-   refuses stored-settings inheritance). docs/RUN_CHARTER.template.md is
+   for the session (that one variable pins the driver's instance and
+   refuses stored-settings inheritance; write targets are checked with
+   `python -m modules.run_charter --check <charter> --path <target>`). docs/RUN_CHARTER.template.md is
    the prose companion, kept for the intake questions and the sign-off
    line.
 3. Get explicit user sign-off on the charter. No writes before sign-off —
@@ -39,7 +40,7 @@ questions rather than guessing from directory listings:
   expected peak, the memory envelope).
 - Which RealityScan instance name is the agent's, and which instances/
   processes belong to the user (never touched).
-If the user pre-supplied any answer in their tasking, RESTATE it in the
+If the user pre-supplied any answer in the request, RESTATE it in the
 charter for confirmation instead of re-asking.
 [Provenance: wizard-prefill and stale-settings incidents 2026-08-08 —
 inferred/persisted locations silently crossed campaigns.]
@@ -93,7 +94,8 @@ inferred/persisted locations silently crossed campaigns.]
 
 - Anything expected to run past the session (or >30 min unattended) is
   SCHEDULER-OWNED (schtasks one-shot + CRLF launcher), never launched
-  from the agent's harness shell. [Job-object kill lost 14.4 h,
+  from an interactive shell whose job object dies with it. [Job-object
+  kill lost 14.4 h,
   C-20260729-01.]
 - Budget declaration in the charter before the first long run: expected
   duration, expected memory/disk peak, abort criteria. Monitors armed on
@@ -133,7 +135,7 @@ inferred/persisted locations silently crossed campaigns.]
 - Owner gates are STOPS: a `confirmed: false` in an operator artifact
   (features.json, charter) means ask — never flip the flag to proceed.
 - Findings discipline: new tool behavior discovered while driving is
-  logged to FINDINGS.md in the same session, with how it was found.
+  logged to docs/log/FINDINGS.md in the same session, with how it was found.
 
 ## 6. Destructive-operation list (explicit user approval, every time)
 
@@ -192,30 +194,26 @@ on a rejected command line - that prints usage, not a report, so read
 the log before calling a 2 a refusal), `python -m modules.rs_preflight
 --check` - is stop-and-report, like a `blocked` verify verdict: quote the
 line (it ends with what to do), and make the fix with the owner. Export
-presets are probe-proven and test-pinned (`.agent/rules/rs-scripts.md`);
+presets are probe-proven and test-pinned (`tools/probe_export_frames.py`,
+`testing/test_export_presets.py`);
 editing one to make a BLOCK go away is not a fix.
 
 ## 7. Hard enforcement (recommended per campaign, beyond instructions)
 
-Instructions bind the agent that reads them; deny-rules bind every agent.
-For the automation session, add campaign-specific guards to `.agent/settings.json`
-(project) — example shape:
-
-    {"permissions": {"deny": [
-        "Edit(D:/H2018/Raw/**)",
-        "Write(D:/H2018/Raw/**)",
-        "Bash(rm* * D:/H2018/Raw*)"
-    ]}}
-
-and/or a PreToolUse hook that rejects writes under the charter's
-protected paths. Keep the deny list in the campaign root (not the repo)
-since paths are per-machine; the charter records where it lives.
+Instructions bind only whoever reads them; a mechanical check binds every
+writer. Where the tooling that drives a run can run a check before each
+write, have it call
+`python -m modules.run_charter --check <charter> --path <target>`
+(exit 0 allowed, 2 refused) for every write or delete target, so nothing
+lands under the charter's protected paths (for example everything below
+`D:/H2018/Raw/`). Keep the deny list
+in the campaign root (not the repo) since paths are per-machine; the
+charter records where it lives.
 
 ## Working practices for any session
 
-Moved verbatim from CONTRIBUTING.md on 2026-09-03 (CONTRIBUTING.md diet, roadmap Phase
-1); one owner policy added 2026-10-03, marked so. These apply regardless
-of task — driving or not. They exist because each was learned the
+Collected on 2026-09-03; one owner policy added 2026-10-03, marked so. These
+apply regardless of task — driving or not. They exist because each was learned the
 expensive way.
 
 - **Verify by census, never by exit status.** RealityScan exits SUCCESS
@@ -230,8 +228,8 @@ expensive way.
   isolated on `RS2`, and it overwrote another session's `rs_settings.json`.
   Resolve `RS_INSTANCE` and `RS_GPU_DEVICES` explicitly, check no other
   instance holds that name, and never write another session's settings.
-- **Write findings at the moment of discovery**, in the same turn, to
-  `FINDINGS.md`. Deferred logging is lost logging. Refuted hypotheses stay,
+- **Write findings at the moment of discovery**, at once, to
+  `docs/log/FINDINGS.md`. Deferred logging is lost logging. Refuted hypotheses stay,
   marked SUPERSEDED — deleting one guarantees rediscovering it.
 - **Declare a budget before any long run**: expected duration, expected
   resource peak, abort criterion. Then "is it stuck?" is a lookup, not a
@@ -280,8 +278,8 @@ expensive way.
 - **Prefer the mini fixture.** No workflow change touches production data
   until it passes a <5 min smoke fixture. Smoke fixtures have caught the
   large majority of workflow bugs at a fraction of the cost.
-- **Report incompleteness in chat, not in the file.** No TODOs, stubs, or
-  commented-out code left behind.
+- **Report incompleteness to the owner (handoff), not as TODOs in the
+  code.** No TODOs, stubs, or commented-out code left behind.
 
 Escalate rather than work around: invariant violations, two monitors
 disagreeing about one run, a resource trend projecting past capacity, a
@@ -289,25 +287,23 @@ result that would revise an ESTABLISHED finding, or anything on the
 blindness list (GUI state, georeferencing correctness, seam quality)
 becoming load-bearing for a conclusion.
 
-## The nine mandates (moved from CONTRIBUTING.md 2026-09-03)
+## The nine mandates
 
-This is the full text of the "When an AI agent is DRIVING" section that
-lived in CONTRIBUTING.md until 2026-09-03; CONTRIBUTING.md now carries one one-line
-pointer per mandate. This document is the full text of the driving contract
-and wins on conflict, and the `/drive-run` skill
-(`.agent/skills/drive-run/SKILL.md`) is the executable path through it.
-Sections 0–7 above are the incident citations each mandate rests on. Every
-rule traces to a recorded incident.
+CONTRIBUTING.md ("Driving a run against a dataset") carries one one-line
+pointer per mandate.
+This document is the full text of the driving contract and wins on
+conflict. Sections 0–7 above are the incident citations each mandate
+rests on. Every rule traces to a recorded incident.
 
 1. **No writes before the charter.** Ask the user — never infer —
    where the ORIGINALS are, where the NAV is, where OUTPUTS go, and what
    is PROTECTED. Owner signs off; then work. The charter is DATA, not
    prose: `py -3.13 -m modules.run_charter --init <ws>/_agent/
    RUN_CHARTER.json`, then `--validate` it and export `RS_RUN_CHARTER`.
-   That one variable arms the write guard, pins the agent's instance, and
-   refuses stored-settings inheritance for every child process.
-   (`docs/RUN_CHARTER.template.md` is the prose companion; the
-   `drive-run` skill is the full walkthrough.)
+   That one variable pins the driver's instance and refuses
+   stored-settings inheritance for every child process.
+   (`docs/RUN_CHARTER.template.md` is the prose companion, with the
+   intake questions and the sign-off line.)
 2. **Source data is read-only, forever.** This pipeline writes sidecars
    into input folders (hard rule 0 forbids this; main's default identity
    harvest is exactly such a writer, pending D1) — an agent aligns only
@@ -317,15 +313,18 @@ rule traces to a recorded incident.
    stop-and-ask.
 4. **Agent working files live in ONE place**: `<results_root>/_agent/`.
    Never in the repo, never beside source data. It is the only tree the
-   agent may delete freely. Rules 2–4 are enforced mechanically by
-   `.agent/hooks/guard_charter_writes.py` whenever `RS_RUN_CHARTER` is
-   set — a refusal there is an owner decision to revisit, never something
-   to work around.
+   agent may delete freely. Rules 2–4 are checked mechanically by
+   `python -m modules.run_charter --check <charter> --path <target>`,
+   which refuses (exit 2) any target the charter forbids; automation that
+   writes while `RS_RUN_CHARTER` is set should call it before each write
+   (sec. 7) — a refusal there is an owner decision to revisit, never
+   something to work around.
 5. **Own instance, own processes.** Charter-named RS instance (never the
    user's), own cache. Never kill/quit/delegate-to anything the agent
    did not start; identify by PID+cmdline first.
 6. **Long runs are scheduler-owned** (schtasks + CRLF launcher, never a
-   harness shell — job objects killed 14.4 h once), with a written
+   shell whose job object dies with it — job objects killed 14.4 h once),
+   with a written
    budget declaration and liveness-tested monitors BEFORE launch.
 7. **Frames and fingerprints**: honor FRAME_WARNING markers and
    align_inputs.json; never mix coordinate frames; components without a
@@ -349,19 +348,17 @@ rule traces to a recorded incident.
    policy - the `AppSettingsPins.xml` pins, the install-xml formats, a
    drifted Metadata value - are sanctioned and need none (sec. 6).
 
-Interpreter note (2026-09-03): the commands above say `py -3.13` as they
-did in CONTRIBUTING.md. On a box without the `py` launcher (this one: Microsoft
-Store 3.13, hooks call `python`), substitute `python -m ...` — see
+Interpreter note (2026-09-03): the commands above say `py -3.13`. On a box without the `py` launcher (for example a
+Microsoft Store 3.13 install), substitute `python -m ...` — see
 CONTRIBUTING.md "Environment".
 
-## RealityScan facts to carry in context
+## RealityScan facts to know without a lookup
 
-Moved verbatim from CONTRIBUTING.md "RealityScan reference" on 2026-09-03.
-Everything else is a lookup: start at `docs/rs-reference/README.md` or
-invoke the `rs-lookup` skill, and never answer a RealityScan CLI question
-from general knowledge.
+Everything else is a lookup: start at
+`docs/rs-reference/README.md`, and check a RealityScan CLI behaviour there
+before relying on it.
 
-What the manual is (CONTRIBUTING.md's former description, verbatim):
+What the manual is:
 **`docs/rs-reference/`** is the consolidated manual: the shipped offline
 Help (`C:\Program Files\Epic Games\RealityScan_2.2\Help\en-US\`, which is
 the only reliably readable form of the official docs — the public site is
@@ -374,7 +371,7 @@ Consult it before writing any new RealityScan workflow. Start at its
 `README.md`; the "facts that silently destroy a run" table is the highest
 -value page in the repo.
 
-The few facts worth carrying in context without a lookup:
+The few facts worth knowing without a lookup:
 
 - Delegated commands (`-delegateTo <instance> <cmd>`) are QUEUED; the
   delegating process returns at hand-over, not completion.

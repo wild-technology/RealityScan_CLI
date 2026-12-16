@@ -612,8 +612,8 @@ drive; keep it on a local SSD on both machines and copy between them
 - [VERIFIED] Verify shutdown by polling `-getStatus`, not by assuming: large scenes close
   slowly and the process outlives its `getStatus` visibility. The execution layer uses
   `SHUTDOWN_VERIFY_TIMEOUT_SECONDS = 900` and `STATUS_CALL_TIMEOUT_SECONDS = 60`
-  [NA167 §`-quit`, B3; `realityscan_cli.py`]. `CONTRIBUTING.md` documents the shutdown bound as
-  300 s — the code is authoritative for behaviour, the doc is stale.
+  [NA167 §`-quit`, B3; `realityscan_cli.py`]. Hard rule 3 in `CONTRIBUTING.md` once quoted
+  300 s; it now defers to these constants, which are authoritative for behaviour.
 - Shutdown timing has only been verified on **small** scenes
   [OPEN: time `-quit` → `-getStatus` gone once on a 4,000+ camera scene; costs one
   teardown].
@@ -870,7 +870,7 @@ RealityScan.exe -setInstanceName RS1
 - [CONTRADICTED] The Help implies it blocks until the running process is done. Observed: it
   **returns prematurely** when issued before the instance has picked up the queued command.
   The mitigation baked into every workflow is grace delay → wait → grace → wait
-  [NA167 §`-waitCompleted`; FINDINGS 2026-07-21; CONTRIBUTING.md hard rule].
+  [NA167 §`-waitCompleted`; FINDINGS 2026-07-21; CONTRIBUTING.md hard rule 1].
 - Do **not** infer completion any other way. In particular, do not gate on growth of the
   results log: RealityScan 2.2 emits periodic internal **heartbeat** processes through the
   same completion trigger, so "the results log grew" does not mean "our command finished".
@@ -1126,7 +1126,7 @@ not (below) — with merge mode about **25 % faster** than align mode on the D7 
   overlap ⇒ silent no-fuse regardless of flags or logs.** The D7 probe: two components
   sharing *zero* basenames and zero paths but viewing the same wreck strip fused to one
   120-camera component (78+42 exact) both without any flight log in the scene (70 s) and
-  with a union log plus `-update` (57 s) [FINDINGS "D7 RESOLVED", `testing/probe_d7.py`,
+  with a union log plus `-update` (57 s) [FINDINGS "D7 RESOLVED", `archive/campaign_drivers/probe_d7.py`,
   2026-07-24].
 - [VERIFIED — positive proof through shared cameras] A split-zone fixture — one zone divided
   into two 1,000-image halves sharing 390 images, each aligned solo (749 and 342 cameras),
@@ -1842,7 +1842,7 @@ Do not put it in a workflow until that probe runs.
   because reprojection samples the source **surface**. The final reprojection then maps
   manifold → manifold and introduces no nodata. Residual limitation: fill areas no camera
   ever saw come out untextured under any strategy
-  [docs/settings-evaluation-2026-07 §7, 2026-07-23].
+  [docs/history/settings-evaluation-2026-07 §7, 2026-07-23].
 - [VERIFIED] `-reprojectTexture` resolves both operands **by name**; with duplicate names in
   a shared project it silently maps the wrong component's texture
   [FINDINGS 2026-07-25].
@@ -1901,7 +1901,7 @@ does - the PLY and the LAS are exported from `_HighPoly_Raw` [FINDINGS 2026-09-0
   a GUI-exported params XML [OFFICIAL].
 - Production passes params XMLs for a 70 %-relative "noise" pass and four 80 %-relative
   "smooth" passes with a `-cleanModel` between each
-  [VERIFIED: `GenerateModel.bat`; docs/settings-evaluation-2026-07].
+  [VERIFIED: `GenerateModel.bat`; docs/history/settings-evaluation-2026-07].
 - [OPEN] `SimplifyNoise_Params.xml` (70 % rel) and `SimplifySmooth_80per_Params.xml`
   (80 % rel) are **placeholders derived from the 50 % template**. If owner GUI presets exist
   they should be exported over these files [standing self-audit item 5, unresolved].
@@ -1930,7 +1930,7 @@ does - the PLY and the LAS are exported from `_HighPoly_Raw` [FINDINGS 2026-09-0
   [FINDINGS 2026-07-23].
 - [VERIFIED] `-selectLargeTrianglesRel`'s threshold is in **multiples of the average edge
   length, not pixels**. The GUI's "30 px" intuition does not transfer; a visual check is
-  required [FINDINGS 2026-07-23; docs/settings-evaluation-2026-07]
+  required [FINDINGS 2026-07-23; docs/history/settings-evaluation-2026-07]
   [OPEN: the value `30` in `GenerateModel.bat` has never been visually validated on a real
   model].
 - A selection step that finds nothing, or a remove on an empty selection, reports
@@ -2579,7 +2579,7 @@ fixture's model and watch for `algId 27` in `-writeProgress`. Until one of those
 ### `-selectAllComponents` — does not exist in RealityScan 2.2
 
 [VERIFIED] Fails as an unknown/invalid command, process result `0x82000060`. It had lived
-unnoticed in a legacy workflow script [NA167 #13 / B2, 2026-07-23; testing/FINDINGS #13].
+unnoticed in a legacy workflow script [NA167 #13 / B2, 2026-07-23; docs/history/TESTING_FINDINGS #13].
 
 **Use instead:** `-selectComponent <name>`, `-selectMaximalComponent`, or
 `-selectComponentWithLeastReprojectionError` — those are the only three component-selection
@@ -3078,6 +3078,6 @@ rest are headless and scriptable.
 
 | # | Item |
 |---|---|
-| Q31 | The deterministic standalone-alignment failure `MSS_STR001` (generic `0x8000FFFF`) on one 1,476-image zone with fully exonerated data has **never been reported to Epic**. Forensic log at `testing/results/z14_forensic_rslog.txt`. |
+| Q31 | The deterministic standalone-alignment failure `MSS_STR001` (generic `0x8000FFFF`) on one 1,476-image zone with fully exonerated data has **never been reported to Epic**. Forensic log at `docs/history/results/z14_forensic_rslog.txt`. |
 | Q32 | `-setMinComponentSize` is deprecated with **no documented replacement** while remaining required. What replaces it in the next release is unknown; nothing in the 2.2 Help says. |
 | Q33 | Whether "no re-optimization" still describes `-mergeComponents` in the current build. The staff claim is from 2021, pre-rename and outside the trust window; the observed 56-minute merge reconstruction argues against it. |

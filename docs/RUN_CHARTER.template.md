@@ -4,7 +4,7 @@ Filled by the driving agent at drive-start, SIGNED OFF by the owner
 before the first write. Lives in the agent workspace. See
 docs/AGENT_OPERATIONS.md for the contract this instantiates.
 
-Machine-readable form (the one the code and the `.agent/` hooks enforce):
+Machine-readable form (the one the code enforces):
 `python -m modules.run_charter --init <results_root>/_agent/RUN_CHARTER.json`,
 then `--validate`, then `set RS_RUN_CHARTER=<path>`. The sections below map
 onto that file's `locations`, `ownership`, `budget`, `science` and

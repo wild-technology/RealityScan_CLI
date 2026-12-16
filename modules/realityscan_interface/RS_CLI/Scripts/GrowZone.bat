@@ -1,7 +1,7 @@
 @echo off
 setlocal
 :: One within-zone growth PASS on an EXISTING zone scene, driven by
-:: grow_zone.py (docs/merge-growth-strategy-2026-07.md, "Revised order of
+:: grow_zone.py (docs/history/merge-growth-strategy-2026-07.md, "Revised order of
 :: operations", within-zone half). The scene is loaded from %1, operated
 :: on, and saved back IN PLACE - checkpoint/rollback is the driver's job
 :: (it snapshots the .rsproj + its companion data folder before every
@@ -14,7 +14,7 @@ setlocal
 :: components - the orphan images (the precious missing-link candidates
 :: this whole stage exists to register) are simply absent there, and if
 :: re-added manually they carry no trajectory data until a flight log is
-:: imported (owner-confirmed 2026-07-23, FINDINGS.md).
+:: imported (owner-confirmed 2026-07-23, docs/log/FINDINGS-2026-Q3.md).
 ::
 :: Modes (%2):
 ::   global    - enable ALL images and re-align: RealityScan's component-
@@ -153,7 +153,7 @@ echo Loading scene
 call :run -load "%scene_path%" || goto :fail
 
 :: A stray active selection makes selection-driven operations misfire
-:: (exports silently empty under -silent - FINDINGS.md); start clean.
+:: (exports silently empty under -silent - docs/log/FINDINGS-2026-Q3.md); start clean.
 call :run -deselectAllImages || goto :fail
 
 :: Per-step flight-log reload (owner directive 2026-08-08, FLIGHTLOG_

@@ -2,7 +2,7 @@
 """Within-zone component growth driver.
 
 Implements the within-zone half of the "Revised order of operations"
-(docs/merge-growth-strategy-2026-07.md) on ONE zone's ORIGINAL aligned
+(docs/history/merge-growth-strategy-2026-07.md) on ONE zone's ORIGINAL aligned
 scene (features cached, image identity intact - never a scene rebuilt
 from component imports, which silently lacks the orphan images):
 
@@ -51,7 +51,6 @@ import json
 import logging
 import os
 import re
-import shutil
 import sys
 import time
 

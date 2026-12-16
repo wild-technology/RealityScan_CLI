@@ -4,7 +4,7 @@ setlocal enabledelayedexpansion
 :: them, and export the merged component.
 ::
 :: Merge mechanisms (RealityScan 2.2, empirically verified - see
-:: testing/FINDINGS.md #23-#26, #30):
+:: docs/history/TESTING_FINDINGS.md #23-#26, #30):
 ::   - "merge": the -mergeComponents command. Fuses ONLY through cameras
 ::     shared by identity (same image path in both components). With no
 ::     shared cameras it exits SUCCESS and silently leaves components
@@ -223,7 +223,7 @@ if defined RS_MERGE_HARVEST goto :harvest
 echo Exporting merged component
 :: The flight-log import leaves the matched images ACTIVELY SELECTED and
 :: exports are selection-driven - under -silent the "Export Selection"
-:: dialog auto-answer then exports NOTHING (census read 0; FINDINGS.md).
+:: dialog auto-answer then exports NOTHING (census read 0; docs/log/FINDINGS-2026-Q3.md).
 call :run -deselectAllImages || goto :fail
 :: setMinComponentSize is deprecated in 2.2 ("removed in the next
 :: release") but still required here - without it small components are

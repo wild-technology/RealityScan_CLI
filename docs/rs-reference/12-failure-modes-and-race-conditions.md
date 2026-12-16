@@ -11,7 +11,7 @@ process IDs, and it ends with an ordered diagnostic playbook keyed by symptom. I
 (`03-settings-keys.md`), the correct merge semantics (`08-components-and-merge.md`), the
 model recipe (`10-reconstruction-texturing-export.md`) or the synchronisation patterns
 that avoid these failures in the first place (`11-automation-patterns.md`,
-`01-cli-fundamentals.md`). Entries here are numbered `F-nn` so a skill can cite one.
+`01-cli-fundamentals.md`). Entries here are numbered `F-nn` so other documents and code can cite one.
 
 **Applies to:** RealityScan 2.2 (Epic Games), Windows, headless CLI operation.
 **Tags:** [OFFICIAL] shipped Help · [VERIFIED] measured in production here ·
@@ -54,14 +54,14 @@ ignored sidecars, exports that write zero files while logging a duration, an err
 that was itself dead for a day, and a measurement harness that reported `0` for a sound
 4,496-camera result. [VERIFIED: FINDINGS "Process conventions"; NA167 #23]
 
-Three operational rules follow, and they are stated in `CONTRIBUTING.md`, `HANDOFF.md` and
-`MERGE_STRATEGY_REPORT.md` in identical terms:
+Three operational rules follow, and they are stated in the contributor notes of the time, the July handoff
+(`docs/history/HANDOFF-archive.md`) and `MERGE_STRATEGY_REPORT.md` in identical terms:
 
 | Rule | Statement | Source |
 |---|---|---|
 | R1 | **Verify every merge and every growth pass by pose-XMP camera census, never by exit status.** | [VERIFIED: NA167 #23] |
-| R2 | **Never infer completion from an event you cannot attribute to your own command** — not process names (`tasklist`), not results-log growth. | [VERIFIED: docs/code-review-2026-07 §3] |
-| R3 | **A metric that reads zero is instrumentation-suspect until the instrument is verified against a known-good and a known-bad case.** | [VERIFIED: docs/code-review-2026-07 §5] |
+| R2 | **Never infer completion from an event you cannot attribute to your own command** — not process names (`tasklist`), not results-log growth. | [VERIFIED: docs/history/code-review-2026-07 §3] |
+| R3 | **A metric that reads zero is instrumentation-suspect until the instrument is verified against a known-good and a known-bad case.** | [VERIFIED: docs/history/code-review-2026-07 §5] |
 
 A corollary that cost this repo two full production runs: **an oracle that cannot see its
 subject must not publish a number under a name that claims it did.** [VERIFIED: FINDINGS
@@ -106,7 +106,7 @@ showing the "restart required" dialog after a setting that needs a reset) and
 `suppressErrors` (suppress error messages). [OFFICIAL: tutorials/commandline_5;
 tutorials/setkeyvaluetable] Neither is set here.
 
-**Consequence for a skill:** with `appQuitOnError=false` you cannot read failure off the
+**Consequence for a harness:** with `appQuitOnError=false` you cannot read failure off the
 process. Channel B (the marker files) is the only per-operation success signal, and
 channel C is the only place its *reason* lives.
 
@@ -133,7 +133,7 @@ hex is what appears in `RealityScan.log`.
 | `0` | — | Success | Epic states `processResult == 0` means the process finished correctly | [OFFICIAL: tutorials/commandline_5] |
 | `1` | — | **Also routine success.** Ordinary successful operations (e.g. `-addFolder`) report `1` through the trigger | Epic's own sample `ErrorWriter.bat` whitelists both `0` and `1`; confirmed in production | [OFFICIAL: tutorials/commandline_5] + [VERIFIED: FINDINGS 2026-07-21] |
 | `2181038335` | `0x820000FF` | **Warning class.** Seen for `err:18002` — `-importFlightLog` where the log references images not in the scene. The trajectory still imports for every image that *is* present | Cross-checked against every component manifest: the 102 "not found" images were exactly the unregistered remainder, zero overlap with any component | [VERIFIED: FINDINGS 2026-07-21, 2026-07-25] — Epic's own sample output in the Help prints this exact decimal, but for process `20599` = `IMPORT_GCP`, not the flight-log import [OFFICIAL: tutorials/commandline_5 + tutorials/processids], so the code is a *class*, not a flight-log signature |
-| `2147942487` | `0x80070057` | `E_INVALIDARG`. Empty / no-op selection paths: `err:5605` "no component selected" after `-renameSelectedComponent` on an emptied scene; `err:5601` "model name not found" from `-selectModel`; `-selectModel <tag>_HighPoly` in every model cleanup loop | Marker artifacts `expected_peelend_RS1.txt` (process `21859`, "in 0 seconds") and `expected_select_RS1_*.txt` (process `21856`) | [VERIFIED: FINDINGS 2026-07-24, 2026-07-29; docs/code-review-2026-07] |
+| `2147942487` | `0x80070057` | `E_INVALIDARG`. Empty / no-op selection paths: `err:5605` "no component selected" after `-renameSelectedComponent` on an emptied scene; `err:5601` "model name not found" from `-selectModel`; `-selectModel <tag>_HighPoly` in every model cleanup loop | Marker artifacts `expected_peelend_RS1.txt` (process `21859`, "in 0 seconds") and `expected_select_RS1_*.txt` (process `21856`) | [VERIFIED: FINDINGS 2026-07-24, 2026-07-29; docs/history/code-review-2026-07] |
 | `2147549183` | `0x8000FFFF` | **Generic "unexpected program state".** Ambiguous by design: a broken `-set` argument and the zone_14 alignment solver bug emit the identical code | Two unrelated failures, same code; the discriminating text was only in `RealityScan.log` | [VERIFIED: NA167 #16 / B6] |
 | `2147942512` | `0x80070070` | `ERROR_DISK_FULL` — **RealityScan's cache disk**, not necessarily the project disk | The hull-model retry died with this after 143.5 min; the instance log later said `Processing failed: Out of disk space..` | [VERIFIED: FINDINGS 2026-07-26] |
 | `2181038176` | `0x82000060` | **Unknown / invalid command.** Emitted by `-selectAllComponents`, which does not exist in 2.2 | Command taken from an older repo script; Help lists only `selectComponent` / `selectMaximalComponent` / `selectComponentWithLeastReprojectionError` | [VERIFIED: NA167 #13 / B2] — decimal is the arithmetic conversion of the logged hex, not itself observed in a marker |
@@ -147,8 +147,8 @@ Codes that appear only in `RealityScan.log` (channel C), with no distinct marker
 | `err:7155` | `Parsing setting key=value '<key>' failed` — a `-set` argument arrived split across the cmd boundary. The flag was **never applied** | [VERIFIED: NA167 #15 / B5] |
 | `err:18002` | "The file contains N images which are not in the current scene" (flight-log import); surfaces as `0x820000FF` | [VERIFIED: FINDINGS 2026-07-21] |
 | `err:5601` | Model name not found (`-selectModel` on a renamed-away model); surfaces as `0x80070057` | [VERIFIED: FINDINGS 2026-07-29] |
-| `err:5605` | No component selected; surfaces as `0x80070057` | [VERIFIED: docs/code-review-2026-07] |
-| `MSS_STR001` | Internal reconstruction error, printed as `Processing failed: Unexpected program state. [Internal error MSS_STR001]`; surfaces as `0x8000FFFF` | [VERIFIED: NA167 B8; `testing/results/z14_forensic_rslog.txt` line 1491-1493] |
+| `err:5605` | No component selected; surfaces as `0x80070057` | [VERIFIED: docs/history/code-review-2026-07] |
+| `MSS_STR001` | Internal reconstruction error, printed as `Processing failed: Unexpected program state. [Internal error MSS_STR001]`; surfaces as `0x8000FFFF` | [VERIFIED: NA167 B8; `docs/history/results/z14_forensic_rslog.txt` line 1491-1493] |
 
 **When a code is ambiguous — and `0x8000FFFF` always is — the only remedy is to snapshot
 `%LOCALAPPDATA%\Temp\RealityScan.log` inside the driver, immediately after the failing
@@ -252,7 +252,7 @@ Each entry: **Symptom / Cause / Detected by / Mitigation / Detection test.**
   completion-detection bug (F-25) was already fixed.
 - **Mitigation.** Use `-selectMaximalComponent` (no parameters) before the rename; do not
   use `-mergeComponents` as a "select the merged thing" idiom.
-  [VERIFIED: HANDOFF 2026-07-21; docs/code-review-2026-07 §4]
+  [VERIFIED: HANDOFF 2026-07-21; docs/history/code-review-2026-07 §4]
 - **Detection test.** Issue `-selectMaximalComponent` then `-renameSelectedComponent X`;
   if the rename succeeds where it failed before, the selection was the problem.
 
@@ -290,7 +290,7 @@ Each entry: **Symptom / Cause / Detected by / Mitigation / Detection test.**
 - **Blast radius when it bit.** All 28 tuned keys in `AlignmentParams.xml` were being
   discarded — camera-prior enablement and weights, `Ultra` detector sensitivity, the
   `Division` distortion model, feature caps. Zone alignments ran on stock settings.
-  [VERIFIED: docs/code-review-2026-07 §6]
+  [VERIFIED: docs/history/code-review-2026-07 §6]
 - **Detected by.** Code reading during a settings evaluation, cross-checked against
   `appbasics/allcommands` and Epic's online docs.
   [CONTRADICTED: pre-2.x repo scripts and lore passed a params file / observed: the
@@ -433,7 +433,7 @@ Each entry: **Symptom / Cause / Detected by / Mitigation / Detection test.**
   manifest component names never match the in-scene names because the zone scene was saved
   *pre*-rename, so a name-based `-selectComponent` silently no-ops — is a design conclusion
   carried in `HANDOFF` (SHOULD-FIX: "cleanup_stale `selectComponent` silently no-ops") and
-  `docs/MERGE_REWORK_RECOMMENDATIONS.md` §Q6. It has **not** been reproduced as an
+  `docs/history/MERGE_REWORK_RECOMMENDATIONS.md` §Q6. It has **not** been reproduced as an
   observation, and the 2026-07-26 finding explicitly scopes itself away from zone scenes.
   It is plausible because selection commands no-op rather than fail on nothing to act on
   (F-10). [INFERRED — what would settle it: `-selectComponent` a known manifest name in a
@@ -580,7 +580,7 @@ Each entry: **Symptom / Cause / Detected by / Mitigation / Detection test.**
   across 1–2, 2–4, 4–8, 8–16, 16–32, 32–64 m) and the H2024 IQR is narrow (0.217–0.253) —
   a whole-component scale collapse, not accumulating error or a fold.
   [VERIFIED: FINDINGS 2026-07-25, 2026-07-26]
-- **Detected by.** A purpose-built metric-scale oracle (`testing/scale_oracle.py`,
+- **Detected by.** A purpose-built metric-scale oracle (`modules/scale_oracle.py`,
   median solved-vs-nav pairwise-distance ratio per component, invariant to translation and
   rotation), validated against a known-good **and** a known-bad case before use. Three
   independent confirmations on the H2023 hull: scale-band invariance (above ⇒ similarity,
@@ -898,7 +898,7 @@ happened".
   input_cams` identically, so the clause could neither reject nor see a camera *gain*
   (exactly what `sfmForceComponentRematch` and `sfmImagesOverlap:High` exist to produce).
   Every earlier attribution of the hull rejection to never-shrink is wrong.
-  [SUPERSEDED: FINDINGS 2026-07-27 adversarial review, 35 confirmed / 11 refuted, 9 agents]
+  [SUPERSEDED: FINDINGS 2026-07-27 adversarial review, 35 confirmed / 11 refuted, 9 review passes]
 - **Detection test.** For any rejected merge, compare the peel's maximal count against the
   input sum. A near-miss (within a fraction of a percent) is a hidden fusion, not a no-op.
 
@@ -992,7 +992,7 @@ happened".
   documentation and it was wrong, because it depended on an undocumented property of a
   closed-source binary. **Code review cannot validate a contract with a third-party
   executable; only execution can.**
-  [VERIFIED: docs/code-review-2026-07 §3; FINDINGS 2026-07-21]
+  [VERIFIED: docs/history/code-review-2026-07 §3; FINDINGS 2026-07-21]
 
 ### F-26 — The orchestrator reported exit 0 while modules refused or raised
 - **Symptom.** Process exit 0 with real failures inside.
@@ -1048,7 +1048,7 @@ happened".
   `-quit`. [OFFICIAL: tutorials/commandline_deleg]
 - **Behaviour, established here.** The delegating process returns at **hand-over**, not at
   completion, and the queue is **FIFO**. [UNDOCUMENTED] [VERIFIED: every production run;
-  `CONTRIBUTING.md` "RealityScan 2.2 CLI facts"]
+  `docs/AGENT_OPERATIONS.md` "RealityScan facts to know without a lookup"]
 - **Consequence, useful.** Instant commands such as `-set` can be fired without a
   completion wait, because FIFO guarantees they are applied before the next queued
   operation. This is what makes the F-04 mitigation (parse `AlignmentParams.xml`, apply
@@ -1076,7 +1076,7 @@ happened".
   `-renameSelectedComponent` fails `No component selected [err:5605]` — intermittently,
   which is what made it expensive to find.
 - **How it was detected.** Non-deterministic smoke-test failures on the first real-machine
-  run; the same script sometimes succeeded. [VERIFIED: docs/code-review-2026-07 §3;
+  run; the same script sometimes succeeded. [VERIFIED: docs/history/code-review-2026-07 §3;
   HANDOFF 2026-07-21]
 - **Mitigation — the `:run` contract, reproduced literally in every workflow:**
   ```bat
@@ -1169,8 +1169,9 @@ happened".
   Bounds: `SHUTDOWN_VERIFY_TIMEOUT_SECONDS = 900`, `STATUS_CALL_TIMEOUT_SECONDS = 60`.
   A hung `-getStatus` is treated as *running* so callers stay conservative.
   [VERIFIED: `realityscan_cli.py`]
-- **Note a live doc discrepancy.** `CONTRIBUTING.md` documents the shutdown bound as 300 s while
-  the code uses 900 s. **The code is authoritative for behaviour; the doc is stale.**
+- **Note a past doc discrepancy.** `CONTRIBUTING.md` hard rule 3 once documented the shutdown
+  bound as 300 s while the code used 900 s. **The code is authoritative for behaviour; the rule
+  now defers to it.**
   [VERIFIED: realityscan_cli.py lines 190–191 vs CONTRIBUTING.md hard rule 3]
 
 ### F-31 — Two orchestrators on one instance name; and `RS_INSTANCE` that was never an input
@@ -1349,7 +1350,7 @@ with no documented meaning. Everything below is [UNDOCUMENTED] behaviour establi
   [VERIFIED: NA167 #16 / B6, 2026-07-23]
 - **The log can also be switched off entirely.** `appLog` is `bool`, **default `true`**;
   `operationLog` ("Operation log data") likewise. [OFFICIAL: tutorials/setkeyvaluetable]
-  Neither is set by this repo, so channel C exists — but a skill inheriting someone else's
+  Neither is set by this repo, so channel C exists — but a harness inheriting someone else's
   instance settings must not assume it does. If `RealityScan.log` is absent rather than
   truncated, check `appLog` before concluding anything about the run.
 
@@ -1394,11 +1395,11 @@ with no documented meaning. Everything below is [UNDOCUMENTED] behaviour establi
     [\0x13011\0x13010\0x10001\0x4999\0x10001]
   Reconstruction failed after 1452.842 seconds.
   ```
-  (`testing/results/z14_forensic_rslog.txt` lines 1490–1496; the bracketed trace line is
+  (`docs/history/results/z14_forensic_rslog.txt` lines 1490–1496; the bracketed trace line is
   emitted twice, and the `quit` follows immediately.) Note the reproduction count rose as
   the cells ran and the sources were written at different moments —
-  `NA167_SESSION_NOTES` B8 says 2/2, `testing/FINDINGS` #17 says 3/3, #27 is the fourth,
-  and `MERGE_STRATEGY_REPORT` and `FINDINGS.md` both settle on **4/4**. Cite 4/4.
+  `NA167_SESSION_NOTES` B8 says 2/2, `docs/history/TESTING_FINDINGS` #17 says 3/3, #27 is the fourth,
+  and `MERGE_STRATEGY_REPORT` and `docs/log/FINDINGS-2026-Q3.md` both settle on **4/4**. Cite 4/4.
 - **Cause.** A RealityScan solver bug. The **data is formally exonerated**: full-pixel
   decode of all 1,476 frames, zero MD5 duplicates, zero near-black/featureless frames by
   Laplacian, clean nav, normal motion profile, bracketed by healthy neighbours. The same
@@ -1814,7 +1815,7 @@ a downstream operation silently targets the wrong object.
   [VERIFIED: FINDINGS 2026-07-27/28; HANDOFF 2026-07-27] [UNDOCUMENTED: no Epic coverage
   of reparse-point behaviour]
 - **Detection test (cheap, run before every harvest-dependent run).** This is
-  `assert_harvestable()` in `testing/run_h2024_v2.py`, reproduced in essence:
+  `assert_harvestable()` in `archive/campaign_drivers/run_h2024_v2.py`, reproduced in essence:
   ```python
   def is_reparse(path: str) -> bool:
       if os.path.islink(path):
@@ -1895,9 +1896,9 @@ the substrate. Every trap below was hit in practice.
   `*.bat text eol=crlf` and `*.vbs text eol=crlf`. **Re-normalize after any scripted edit
   and re-verify** (e.g. "342 CRLF, 0 bare LF").
   [VERIFIED: NA167 #21 + H2023, independently hit on BOTH machines, 2026-07-23]
-- **Corollary policy.** **Review agents run review-only while live processes hold files** —
-  `cmd` reads a `.bat` by byte offset, so a mid-run edit corrupts execution. The
-  coordinator applies fixes in safe windows.
+- **Corollary policy.** **Reviews stay read-only while live processes hold files** —
+  `cmd` reads a `.bat` by byte offset, so a mid-run edit corrupts execution. Fixes
+  are applied in safe windows.
 
 ### F-63 — `exit /b N` inside a nested parenthesized block returns 0 — but only in ONE configuration
 - **Refined by direct measurement** (four probe `.bat` files via `cmd //c`, before/after on
@@ -1935,7 +1936,7 @@ the substrate. Every trap below was hit in practice.
   `cmd /c "path with spaces.bat"` has its quotes stripped by cmd. The `:run` line-count
   also had to be fully qualified as `%SystemRoot%\System32\find.exe`, because a bare `find`
   resolves to **GNU find** when launched from Git Bash and scans the whole disk.
-  [VERIFIED: HANDOFF 2026-07-21; docs/code-review-2026-07 §2]
+  [VERIFIED: HANDOFF 2026-07-21; docs/history/code-review-2026-07 §2]
 
 ### F-65 — cp1252 console crashes on non-ASCII
 - **Symptom.** A `UnicodeEncodeError` kills a stage at a `print`/log call, not at the work.
@@ -1943,12 +1944,12 @@ the substrate. Every trap below was hit in practice.
   routed to stdout raises.
 - **Mitigation.** ASCII-only console output everywhere; `PYTHONIOENCODING=utf-8` when
   parsing UTF-8 sources. Hit twice, once on each research line.
-  [VERIFIED: FINDINGS "Windows & automation traps"; `CONTRIBUTING.md` §8]
+  [VERIFIED: FINDINGS "Windows & automation traps"; `CONTRIBUTING.md` "Environment"]
 - **Note for readers of the app log.** `RealityScan.log` itself is not ASCII — its banner
   line contains a non-ASCII copyright glyph (`RealityScan 2.2.0.119430 ... 2026 Epic Games,
   Inc.`), so a parser that opens it in the console codepage can fail on line 1. Read it
   with an explicit encoding and `errors='replace'`.
-  [VERIFIED: `testing/results/z14_forensic_rslog.txt` line 1]
+  [VERIFIED: `docs/history/results/z14_forensic_rslog.txt` line 1]
 
 ### F-66 — `isatty()` LIES under hidden consoles
 - **Symptom, in its full three-supersession form.** "The batcher spends ~3 h in zone
@@ -2179,7 +2180,7 @@ one end-of-project call.
 
 ## 14. The NA167 B1–B11 bug list, mapped
 
-`testing/NA167_SESSION_NOTES.md` §2 is the original numbered list. **Note the source file
+`docs/history/NA167_SESSION_NOTES.md` §2 is the original numbered list. **Note the source file
 REUSES B10 and B11 for two different findings each.** RS = RealityScan-side, INT =
 integration-side.
 
@@ -2373,7 +2374,7 @@ Every `[OPEN]` in this document, with the cheapest probe that would settle it.
 
 | # | Question | Entry | Cheapest probe |
 |---|---|---|---|
-| O-1 | What is the internal reason for `MSS_STR001`? | F-41 | Not settleable locally — **report to Epic** with `testing/results/z14_forensic_rslog.txt`. Never done (HANDOFF P1 item 8). |
+| O-1 | What is the internal reason for `MSS_STR001`? | F-41 | Not settleable locally — **report to Epic** with `docs/history/results/z14_forensic_rslog.txt`. Never done (HANDOFF P1 item 8). |
 | O-2 | Is the 2–3 camera deficit after a fusion a real solver drop or a harvest artifact? | F-46 | Re-import `cluster_*_m_c0.rsalign` **from its original export location** into a spare instance and census it. 3,740 = artifact; 3,738 = real loss. Artifacts already on disk; do **not** use `rslog.txt` (F-40). |
 | O-3 | What are the exact semantics of `Finalizing N component(s)`? | F-20 | Two tiny imports, one `-mergeComponents`, count the result. Queued probe (a); never run. |
 | O-4 | Is `merged5`'s `cluster_1_a3_c0` a single component or a rigid glue container of 8 objects? | F-20 family | Re-import it from its original location and census. Queued probe (b). |
@@ -2386,7 +2387,7 @@ Every `[OPEN]` in this document, with the cheapest probe that would settle it.
 | O-11 | Why does `-selectModel <tag>_HighPoly` return the empty-selection code in every cleanup loop? | F-55 | Dump the model list at that point in the recipe (GUI or a probe) and see which name exists. Blocks the `GenerateModel` error-whitelist redesign (queued probe (e)). |
 | O-12 | Do two concurrent instances on different GPUs stay isolated (markers, cache)? | F-33 | Boot RS1 on GPU 0 and RS2 on GPU 1, align two small zones simultaneously, check marker isolation and cache contention. NA167 loose end #2. |
 | O-13 | Can headless RS 2.2 hit a licensing/activation prompt that manifests as a silent hang? | §1 | No probe designed. Two years of headless production recorded no licensing interaction — absence of evidence, not evidence of absence. |
-| O-14 | What is the shutdown bound on a very large scene? | F-30 | Time `-quit` → `-getStatus` gone on a 4,000+ camera scene once. Costs one teardown. Only verified on small scenes; code allows 900 s, `CONTRIBUTING.md` still says 300 s. |
+| O-14 | What is the shutdown bound on a very large scene? | F-30 | Time `-quit` → `-getStatus` gone on a 4,000+ camera scene once. Costs one teardown. Only verified on small scenes; code allows 900 s (hard rule 3 once quoted 300 s). |
 | O-15 | Why did `%RealityScan%` expand empty once after a 56-minute blocked wait? | F-70 | None designed. Echo the variable at phase boundaries and watch for recurrence. |
 | O-16 | Is the truncated-peel / unasserted-instrument defect closed? | F-21, F-22 | Assert `expected_peelend_<inst>.txt` is read, and sanitize + check `census_leftover` before each attempt. Both are **open defects**, not just unknowns. |
 | O-17 | Does `-update` explain the 45° bow tilt? | F-16 | Re-run the assembly `-update` with a **position-only** union log and re-measure the bow's attitude (~2 min). Queued probe (h). |

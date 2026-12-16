@@ -6,8 +6,7 @@
 :: header), useless for key discovery; the documented -set key table is
 :: the readable source.
 :: Nothing called it and it had no rs_preflight.WORKFLOWS row (it cleared
-:: RS_WORKFLOW and gated base scope); the launch guard still refuses it
-:: by name.
+:: RS_WORKFLOW and gated base scope).
 :: Everything below this header is the file as it left Scripts, byte for
 :: byte. FINDINGS 2026-10-04 [HARNESS].
 @echo off

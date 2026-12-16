@@ -146,7 +146,7 @@ _REEXPORT = (
 # imported under the other's zone come out of every export displaced by it:
 # NA167 H2075's 53N flight log imported under 53 SOUTH (FINDINGS 2026-10-02).
 UTM_SOUTH_FALSE_NORTHING_M = 10_000_000.0
-_HEMISPHERE_FINDING = 'FINDINGS.md 2026-10-02 [NA167 H2075]'
+_HEMISPHERE_FINDING = 'docs/log/FINDINGS.md 2026-10-02 [NA167 H2075]'
 
 # What a HemisphereMiss says caused it. The two mistakes write the SAME
 # numbers, so the export alone separates them only when the position as

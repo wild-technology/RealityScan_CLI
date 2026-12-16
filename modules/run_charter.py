@@ -2,10 +2,10 @@
 
 docs/AGENT_OPERATIONS.md defines the charter a driving agent must agree
 with the owner before its first write, and docs/RUN_CHARTER.template.md is
-the prose form of it. Prose is the problem: it holds only as long as the
-agent remembers it, and the incidents it was written to prevent
+the prose form of it. Prose is the problem: it binds only whoever reads it
+and remembers it, and the incidents it was written to prevent
 (cross-campaign settings reuse, writes into source trees, driving the
-user's RealityScan instance) are all forgetting-shaped.
+user's RealityScan instance) were all lapses of that kind.
 
 This module makes the charter a JSON file the CODE reads, and turns the
 three touch rules into mechanical checks:
@@ -27,7 +27,7 @@ and the NAV are refused as well - protection wins over containment, so a
 protected tree nested inside the results root stays protected.
 
 No charter configured = no enforcement (guard_write is a no-op). That is
-deliberate: this module hardens the agent lane without breaking the
+deliberate: this module hardens the unattended lane without breaking the
 owner's own interactive runs, which have a human in the loop instead.
 """
 from __future__ import annotations
@@ -301,7 +301,7 @@ def load_charter(path: str | Path) -> RunCharter:
 def active_charter() -> Optional[RunCharter]:
     """The charter named by RS_RUN_CHARTER, or None when unset.
 
-    A SET-but-broken charter raises: an agent lane that silently loses its
+    A SET-but-broken charter raises: an unattended lane that silently loses its
     contract because of a typo is the failure this whole module exists to
     prevent.
     """

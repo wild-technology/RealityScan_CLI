@@ -1,11 +1,11 @@
 """
 Flight-log consumers must normalize the filename column to a BASENAME.
 
-CONTRIBUTING.md states "Consumers match by NORMALIZED BASENAME", and in pool layout
-the zone flight log's filename column is a full canonical path by design
-(FLIGHTLOG_ARCHITECTURE: it carries the same paths as the .imagelist). Three
-consumers did not normalize, and each failed differently on NA165/H2060
-(2026-08-31):
+docs/ARCHITECTURE.md states "Consumers match by NORMALIZED BASENAME", and in
+pool layout the zone flight log's filename column is a full canonical path
+by design (FLIGHTLOG_ARCHITECTURE: it carries the same paths as the
+.imagelist). Three consumers did not normalize, and each failed
+differently on NA165/H2060 (2026-08-31):
 
   component_manifest.bbox_from_flight_log -> every component bbox_utm null
       (covered in test_component_manifest_bbox.py)

@@ -14,7 +14,7 @@ setlocal
 :: MvsMeshExportNumberFormat does to an OBJ, how a by-parts export lays out
 :: its sidecars, and which LayerN codes the texture layers get.
 ::
-:: The CASES are data, not script. testing\probe_export_frames.py builds
+:: The CASES are data, not script. tools\probe_export_frames.py builds
 :: the matrix, writes one SCRATCH preset per case into the probe output
 :: directory (never into Metadata) and a case list, launches this file
 :: through RealityScanCLI.run_batch_script (hard rule 1), and afterwards
@@ -92,7 +92,7 @@ if "%out_dir:~-1%" == "\" set "out_dir=%out_dir:~0,-1%"
 set "SessionResults=%out_dir%\probe_session_results.txt"
 set "EvidenceDir=%out_dir%\evidence"
 for %%I in ("%~dp0..\..\..\..") do set "RepoRoot=%%~fI"
-set "ProbeDriver=%RepoRoot%\testing\probe_export_frames.py"
+set "ProbeDriver=%RepoRoot%\tools\probe_export_frames.py"
 
 if not exist "%scene_path%" goto :noProject
 if not exist "%out_dir%\" goto :noOutDir
@@ -306,7 +306,7 @@ if not "%snapshot_rc%" == "0" goto :snapshotFailed
 exit /b 0
 :snapshotSkipped
 echo NOTE: RS_PROBE_PYTHON is not set - registry snapshot "%~1" SKIPPED.
-echo   Launch through testing\probe_export_frames.py to get the snapshots.
+echo   Launch through tools\probe_export_frames.py to get the snapshots.
 >>"%SessionResults%" echo snapshot_%~1^|SKIPPED^|RS_PROBE_PYTHON is not set
 exit /b 0
 :snapshotFailed
@@ -320,7 +320,7 @@ exit /b 1
 :usage
 echo ERROR: three arguments are required: the .rsproj project, the probe
 echo   output directory and the case list file. Do not run this by hand:
-echo   py -3.13 testing\probe_export_frames.py --help
+echo   py -3.13 tools\probe_export_frames.py --help
 exit /b 1
 
 :noProject
@@ -329,7 +329,7 @@ exit /b 1
 
 :noOutDir
 echo ERROR: probe output directory not found: %out_dir%
-echo   testing\probe_export_frames.py creates it, with the scratch presets.
+echo   tools\probe_export_frames.py creates it, with the scratch presets.
 exit /b 1
 
 :noCaseList
@@ -344,7 +344,7 @@ exit /b 1
 
 :emptyList
 echo ERROR: case list "%case_list%" names NOTHING.
-echo   Rebuild it with testing\probe_export_frames.py.
+echo   Rebuild it with tools\probe_export_frames.py.
 exit /b 1
 
 :noBaseline

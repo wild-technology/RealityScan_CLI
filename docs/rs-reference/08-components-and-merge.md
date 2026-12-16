@@ -75,7 +75,7 @@ containment-based deletion is legal [VERIFIED-as-owner-intent: FINDINGS 2026-07-
 
 **Consequence for automation:** rename deterministically *before* every export
 (`<zone>_c<K>`, `<tag>_a<attempt>_c<K>`), and correlate a manifest to a scene component by
-**image set**, never by name [VERIFIED-as-design: docs/MERGE_REWORK_RECOMMENDATIONS Q6].
+**image set**, never by name [VERIFIED-as-design: docs/history/MERGE_REWORK_RECOMMENDATIONS Q6].
 
 ### 1.3 Alignment fragmentation is nondeterministic
 
@@ -231,7 +231,7 @@ command: `21025 EXPAND_CONNECTED_COMPONENTS_SELECTION`, `21026 CALCULATE_COMPONE
 | Extension | `.rsalign` — the Help calls the format "RealityScan Alignment Component" | [OFFICIAL: appbasics/allcommands] |
 | Legacy extension | `.rcalign` is carried in this repo's discovery list (`COMPONENT_EXTENSIONS = ('.rsalign', '.rcalign')`, merge_zones.py line 74) and CONTRIBUTING.md documents it as still readable, but **no `.rcalign` has ever been imported here** and the 2.2 Help never mentions it | [INFERRED: repo policy + code, not an observation] |
 | Content | A small scene file: image lists, image properties, camera poses; control points placed on the component are exported with it | [OFFICIAL: appbasics/components] |
-| Encoding | Binary, magic `TBSM`; no ASCII camera list. **CORRECTED 2026-10-03:** the image list IS in the file - UTF-16LE text, which is why an ASCII search finds no names. The u64 at offset 0x100 is the offset of a `TBRE` block: +0x24 u32 n, then from +0x30 n x (u32 character count, UTF-16LE path relative to the export folder). [VERIFIED on the 61 NA167 files, `TBSM` version 0x13: Component_58's list holds 1,259 paths = RealityScan's Selected Component Report, 'registered images 1259'; re-read by the integrator for 050/058 and 097/101; FINDINGS 2026-10-03 [NA167 H2075] duplicate components] [UNDOCUMENTED layout - a file read, not a CLI query; other `TBSM` versions unchecked] | [VERIFIED: NA167_SESSION_NOTES §1; corrected 2026-10-03] |
+| Encoding | Binary, magic `TBSM`; no ASCII camera list. **CORRECTED 2026-10-03:** the image list IS in the file - UTF-16LE text, which is why an ASCII search finds no names. The u64 at offset 0x100 is the offset of a `TBRE` block: +0x24 u32 n, then from +0x30 n x (u32 character count, UTF-16LE path relative to the export folder). [VERIFIED on the 61 NA167 files, `TBSM` version 0x13: Component_58's list holds 1,259 paths = RealityScan's Selected Component Report, 'registered images 1259'; re-read by the review pass for 050/058 and 097/101; FINDINGS 2026-10-03 [NA167 H2075] duplicate components] [UNDOCUMENTED layout - a file read, not a CLI query; other `TBSM` versions unchecked] | [VERIFIED: NA167_SESSION_NOTES §1; corrected 2026-10-03] |
 | Size scaling | **~0.7 GB per ~1,500 cameras** | [VERIFIED: NA167_SESSION_NOTES §1] |
 | Membership recovery | From the XMP census captured at align time (§6) - and, CORRECTED 2026-10-03, from the file's `TBRE` image list (Encoding row above): image paths only, no poses decoded | [VERIFIED: NA167 B10; the file read VERIFIED 2026-10-03 on NA167] |
 
@@ -429,7 +429,7 @@ GUI dialog. `-editControlPointSelection "key=value"`, `-selectControlPoint`, `-r
 > **Content overlap ⇒ fusable by either mechanism, with or without scene georeferencing
 > constraints. Zero content overlap ⇒ silent no-fuse, regardless of flags, mechanism or path
 > form.**
-> [VERIFIED: D7 probe wave, `testing/probe_d7.py`, FINDINGS "D7 RESOLVED", 2026-07-24]
+> [VERIFIED: D7 probe wave, `archive/campaign_drivers/probe_d7.py`, FINDINGS "D7 RESOLVED", 2026-07-24]
 
 The evidence, in the order it was obtained:
 
@@ -466,7 +466,7 @@ paths** — that nonetheless view the same wreck strip:
 
 **(d) The reconciliation.** D1–D3 never fused because those pairs had zero *content* overlap.
 They are consistent with the rule, not contradictory
-[VERIFIED: D7 probe wave, testing/probe_d7.py, FINDINGS "D7 RESOLVED" 2026-07-24]. The union flight log remains **required to georeference the merged
+[VERIFIED: D7 probe wave, archive/campaign_drivers/probe_d7.py, FINDINGS "D7 RESOLVED" 2026-07-24]. The union flight log remains **required to georeference the merged
 result** but plays no role in fusion — the earlier "union log + `-update` is what enabled the
 duplicate-path merges" hypothesis is **refuted**
 [SUPERSEDED: candidate discriminator recorded 2026-07-24 morning, refuted the same day].
@@ -498,8 +498,8 @@ Related keys, for completeness (full inventory in `03-settings-keys.md`):
 
 | Key | Type / default | Official prose | Use here |
 |---|---|---|---|
-| `sfmMergeGeoreferencedComponents` | bool / `false` | merge georeferenced components without visual overlap | `false` in pass-1 zone aligns (auto-fusing disjoint pockets by georeference would freeze bad geometry invisibly); `true` on every merge-ladder rung [VERIFIED-as-decision: docs/settings-evaluation-2026-07.md §4] |
-| `sfmForceComponentRematch` | bool / `false` | "the application realigns images and cameras to find better connections. It uses existing camera poses to search for new matches" | `false` in pass-1 zone aligns (a merge-stage tool, wasted per zone); `true` on the align-mode merge rungs [OFFICIAL: appbasics/alignsettings] + [VERIFIED-as-policy: docs/settings-evaluation-2026-07.md §4; merge_zones.LADDERS] |
+| `sfmMergeGeoreferencedComponents` | bool / `false` | merge georeferenced components without visual overlap | `false` in pass-1 zone aligns (auto-fusing disjoint pockets by georeference would freeze bad geometry invisibly); `true` on every merge-ladder rung [VERIFIED-as-decision: docs/history/settings-evaluation-2026-07.md §4] |
+| `sfmForceComponentRematch` | bool / `false` | "the application realigns images and cameras to find better connections. It uses existing camera poses to search for new matches" | `false` in pass-1 zone aligns (a merge-stage tool, wasted per zone); `true` on the align-mode merge rungs [OFFICIAL: appbasics/alignsettings] + [VERIFIED-as-policy: docs/history/settings-evaluation-2026-07.md §4; merge_zones.LADDERS] |
 | `sfmImagesOverlap` | Low/Medium/High | "Defines how many common features are expected between images" | `Medium` in production. **`High` as a merge-ladder rung is not defensible** — it only widens candidate-pair search, so it can help only where components share content the matcher skipped; zero-overlap components never fuse under any rung, and the hull fused on every rung, so matching was never the constraint [VERIFIED: FINDINGS 2026-07-27] |
 | `sfmEnableCameraPrior` | bool | "prior positions for the images are used in the alignment process and for georeferencing the scene" | `true` throughout; it is what makes components georeferenced in the first place. Composes with the merge flag: (a) is per-camera during alignment, (b) is per-component post-solve; (b) without (a) is inert [INFERRED from Help prose + design reasoning; never isolated by a cell] |
 | `aligFeaturesMode` / `-setFeatureSource 0\|1\|2` | 0 = merge using overlaps, 1 = use component features, 2 = use all image features | Help ties these to "a new alignment of components", set per selected input: `0` uses solely images/points common to all components and "extremely speeds up the reconstruction process, as well as reduces computer memory consumption"; `1` is "the most common and fastest type"; `2` is "the slowest process of all these, recommended for a small number of camera poses" [OFFICIAL: appbasics/components] | **CLI-accessible** (`-setFeatureSource`, composed with `-selectImage` / `-selectAllImages`) — the earlier "GUI-only" conclusion is [SUPERSEDED: NA167 B11, 2026-07-23]. **Consumed by ALIGN, not by Merge Components** [INFERRED from the Help's "a new alignment of components" wording; never A/B'd here]. Mode `0`'s "images/points which are in common (the same in all components)" means **shared-PATH images, not duplicate copies of the same picture** — per-zone copies are different images to RealityScan's identity check [VERIFIED-as-reading: FINDINGS 2026-07-23, caveat added at the 2026-07-24 RECON]. Note `-selectImage` matches **literal full paths only** in this build (the Help documents a regexp dialect that selects nothing), so composing a per-camera selection is a per-image loop — see `02-command-reference.md` |
@@ -919,7 +919,7 @@ Two historical defects worth carrying forward:
   and `sfmImagesOverlap:High` exist to produce. Every earlier statement attributing the hull
   rejection to never-shrink is **wrong**; the real gate was exact subset-sum attribution
   [SUPERSEDED: all prior never-shrink attributions; VERIFIED: FINDINGS 2026-07-27, 35 confirmed /
-  11 refuted findings across 9 review agents].
+  11 refuted findings across 9 independent review passes].
 - **`fused` is inferred from the same arithmetic that fails on a lossy fusion**, so a fusion is
   only *visible* when its count is an exact input-subset sum. No code path in the driver could
   assert that two components fused. The dominant rejection shape records **no reason**:
@@ -980,7 +980,7 @@ RealityScan** — resolves three spatially disjoint UTM clusters:
 maximal component is **3,720/4,600 = 80.9 %**, below both `--target` values ever used (0.85, 0.83):
 a maximal-fraction gate was **unreachable by construction** and would have burned the full
 three-attempt ladder (~1.7 h measured) and exited 1 on a *correct* result
-[VERIFIED: FINDINGS 2026-07-24; docs/MERGE_REWORK_RECOMMENDATIONS].
+[VERIFIED: FINDINGS 2026-07-24; docs/history/MERGE_REWORK_RECOMMENDATIONS].
 
 Consequently `--target` in `merge_zones.py` is **informational only, never a gate**, and
 convergence (a full ladder cycle with no fusion) is the terminal condition.

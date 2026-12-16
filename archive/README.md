@@ -1,6 +1,14 @@
 # Archive
 
 Scripts kept for reference but no longer part of the active RealityScan pipeline.
+Nothing here is wired back into the pipeline or imported by a test.
+
+| Folder / file | What it holds |
+|---|---|
+| `campaign_drivers/` | One-off campaign and probe drivers retired from `testing/` (ON2026, H2024, the calibration ladder, the zone_9 harness); see its `README.md`. |
+| `legacy_scripts/` | Workflow `.bat` scripts retired from `RS_CLI/Scripts`, each with a dated `:: ARCHIVED` header; see its `README.md`. |
+| `colmap/` | COLMAP scripts (below). |
+| `sensorsdb.xml` | RealityScan reference data moved out of the repository root on 2026-10-02; nothing in the pipeline reads it. |
 
 ## colmap/
 

@@ -2668,8 +2668,8 @@ def test_only_the_scripts_that_pin_themselves_say_so():
         assert pf.applies_attach_pins(asked) is False, asked
 
 
-# Retired 2026-10-03 (owner answer 2026-10-03: "If orphaned code or AI
-# one-off run/patch, remove."): an AI-written one-night campaign script
+# Retired 2026-10-03 (owner answer 2026-10-03: orphaned code and one-off
+# run/patch scripts are removed): a one-night campaign script
 # (ON2026 workbench seed growth, 2026-08-11/12) whose mode dispatch had
 # been broken since ef4a331 - seedpass / mergefinal / addorphans /
 # deletesecond ran an inline censuslight copy, reported OK and left
@@ -3231,7 +3231,7 @@ def test_smoke_repo_metadata_reports_no_block(tmp_path):
     Program Files install and os.environ, so the suite's verdict depended
     on the box and the shell: RS_ALIGN_PARAMS pointing at a missing file,
     or a hand-merged install with no .bak, failed an unchanged tree - and
-    CONTRIBUTING.md reads any non-baseline result as a broken tree. The
+    a non-baseline result on a clean checkout is read as a broken tree. The
     real-machine look is `python -m modules.rs_preflight --check`."""
     install = tmp_path / 'install'
     install.mkdir()

@@ -8,8 +8,9 @@ example: 2,000 images/zone + 20% overlap → ~3 zones of ~2,000 with
 ~400-image shared bands (the real H2023 run's density batcher gave
 4,540 + 976 — uneven zones are normal). Items marked [QUEUED] are in
 HANDOFF's workflow-evaluation queue, not yet built; everything else
-runs today. Deep rationale: docs/merge-growth-strategy-2026-07.md,
-docs/settings-evaluation-2026-07.md; facts cited: FINDINGS.md.
+runs today. Deep rationale: docs/history/merge-growth-strategy-2026-07.md,
+docs/history/settings-evaluation-2026-07.md; facts cited: docs/log/FINDINGS.md and docs/log/FINDINGS-2026-Q3.md
+(by date).
 
 ## Stage 0 — Raw images -> georeferenced images
 

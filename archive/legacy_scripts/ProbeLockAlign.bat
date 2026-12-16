@@ -1,12 +1,12 @@
 :: SUPERSEDED (archived 2026-08-07). Hardening-probe for cell U18,
 :: RESOLVED: U18 FAIL - inpPose=3 means Exact prior, incremental align
 :: rejects locked poses; rollback stays the primary never-shrink
-:: mechanism (testing/ALIGN_MERGE_HARDENING_PLAN.md:15-21 status update,
-:: 2026-07-23 9-boot probe session; details in testing/FINDINGS.md).
+:: mechanism (docs/history/ALIGN_MERGE_HARDENING_PLAN.md:15-21 status update,
+:: 2026-07-23 9-boot probe session; details in docs/history/TESTING_FINDINGS.md).
 :: Kept for reference only - not wired into any workflow.
 @echo off
 setlocal
-:: HARDENING PROBE (cell U18, testing/ALIGN_MERGE_HARDENING_PLAN.md)
+:: HARDENING PROBE (cell U18, docs/history/ALIGN_MERGE_HARDENING_PLAN.md)
 :: Load a scene, LOCK every currently-registered image's pose via
 :: -editInputSelection inpPose=3, re-align, export the census. Quit
 :: WITHOUT saving.

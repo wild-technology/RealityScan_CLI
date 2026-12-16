@@ -10,9 +10,9 @@ M5  The georeferencer matched literal cruise digits ('p231c', 'c231c'), so the
     confidence, with one suppressed warning for the whole run. WCA Starboard
     ('S231C*') fell through even for the CURRENT cruise.
 
-M4  geoall.py - which CONTRIBUTING.md hard rule 6 and the README call the CANONICAL
-    georeferencer - had no WCA branch at all and claimed 3 deg orientation
-    accuracy where the module claimed 15. Same rig, two answers.
+M4  geoall.py - which CONTRIBUTING.md hard rule 6 and the README call the
+    CANONICAL georeferencer - had no WCA branch at all and claimed 3 deg
+    orientation accuracy where the module claimed 15. Same rig, two answers.
 
 A design trap this test guards: geometry belongs to the FILENAME FAMILY, not to
 the physical camera. Legacy 'camlower' and WCA 'C###C' are the SAME Cinema unit
@@ -42,7 +42,7 @@ import pytest
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, REPO_ROOT)
 
-import geoall  # noqa: E402
+from tools import geoall  # noqa: E402
 from modules import camera_registry  # noqa: E402
 from modules.georeference import georeference_images as geo_module  # noqa: E402
 from modules.georeference.georeference_images import (  # noqa: E402
@@ -216,7 +216,7 @@ def test_geoall_orientation_accuracy_is_the_measured_value():
     assert geoall._ACCURACY_DEFAULTS['roll'] == 15.0
     # No second table anywhere in geoall: the 3-vs-15 divergence M4 exists
     # to prevent came from exactly such a private copy.
-    src = open(os.path.join(REPO_ROOT, 'geoall.py'), encoding='utf-8').read()
+    src = open(os.path.join(REPO_ROOT, 'tools', 'geoall.py'), encoding='utf-8').read()
     assert 'yaw_acc = 3.0' not in src
     assert 'yaw_acc = 15.0' not in src
 

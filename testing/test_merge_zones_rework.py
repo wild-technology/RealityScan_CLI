@@ -1,7 +1,6 @@
 """Unit tests for the feature-aware merge driver's pure logic
 (merge_zones.py rework, 2026-07-24): cluster partitioning, count
 attribution, and peel-count reading. No RealityScan interaction."""
-import json
 import logging
 import os
 import sys

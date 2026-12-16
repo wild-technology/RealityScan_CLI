@@ -21,7 +21,7 @@ Two names, both explicit about what they mean:
 Widening PROCESSABLE_IMAGE_EXTS is a live-verification job, not an
 offline one - RealityScan's own import behaviour for TIFF/HEIF in this
 build is not established here. Tracked in
-testing/VERIFICATION_BACKLOG.md.
+docs/VERIFICATION_BACKLOG.md.
 """
 from __future__ import annotations
 

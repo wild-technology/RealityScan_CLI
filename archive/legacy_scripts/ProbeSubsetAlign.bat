@@ -1,12 +1,12 @@
 :: SUPERSEDED (archived 2026-08-07). Hardening-probe for cells U1/U19/U2,
-:: RESOLVED (testing/ALIGN_MERGE_HARDENING_PLAN.md:15-21 status update,
+:: RESOLVED (docs/history/ALIGN_MERGE_HARDENING_PLAN.md:15-21 status update,
 :: 2026-07-23 9-boot probe session): selectImage = literal paths only
 :: (U1 - the regexp form this probe relies on does NOT match),
 :: editInputSelection works (U19), align honors enable/disable (U2).
 :: Kept for reference only - not wired into any workflow.
 @echo off
 setlocal
-:: HARDENING PROBE (cells U1/U19/U2, testing/ALIGN_MERGE_HARDENING_PLAN.md)
+:: HARDENING PROBE (cells U1/U19/U2, docs/history/ALIGN_MERGE_HARDENING_PLAN.md)
 :: Load a scene, disable ALL images via -editInputSelection, re-enable a
 :: regexp-selected subset, delete all components in-memory, align from
 :: scratch, export the XMP census. Quit WITHOUT saving - the on-disk

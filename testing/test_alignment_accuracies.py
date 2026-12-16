@@ -51,7 +51,7 @@ import pytest
 REPO = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, REPO)
 
-import geoall  # noqa: E402
+from tools import geoall  # noqa: E402
 from modules import flightlog_format, rs_preflight  # noqa: E402
 from modules.georeference import georeference_images as geo  # noqa: E402
 
@@ -200,8 +200,9 @@ def test_the_35_keys_are_intact():
 def test_the_file_is_ascii_crlf_and_its_comments_are_cmd_safe():
     """CRLF like every file here; no double quote in a comment (the cmd loop
     splits lines on it and would read a comment line as a setting) and no
-    double hyphen (not allowed inside an XML comment). rs-scripts rule:
-    comments carry no double quotes and no double hyphens."""
+    double hyphen (not allowed inside an XML comment). docs/CONVENTIONS.md,
+    Workflow scripts: comments carry no double quotes and no double
+    hyphens."""
     with open(PARAMS, 'rb') as handle:
         data = handle.read()
     assert data.isascii()

@@ -342,7 +342,7 @@ to this pixel budget. Binary candidates: `MvsPreviewUndistMaxPixels`,
 | Key | Type | Default | Values | Controls |
 |---|---|---|---|---|
 | `MvsGeometryGpuAccel` | bool | `true` | `true` `false` | GPU acceleration for meshing. |
-| `MvsGeometryMarginStyle` | bool | `false` | `true` `false` | Remove marginal triangles at mesh time → non-watertight mesh. **This repo leaves it at the default and removes marginal triangles post hoc instead**, with `-selectMarginalTriangles` + `-removeSelectedTriangles` in `GenerateModel.bat` `[2/8]` [VERIFIED-by-inspection: the key appears in no repo file; the post-hoc filter is the owner-specified recipe, docs/settings-evaluation-2026-07 §7]. The two routes were never compared — **the key is not mentioned anywhere in the repo's settings evaluation** [OPEN]. |
+| `MvsGeometryMarginStyle` | bool | `false` | `true` `false` | Remove marginal triangles at mesh time → non-watertight mesh. **This repo leaves it at the default and removes marginal triangles post hoc instead**, with `-selectMarginalTriangles` + `-removeSelectedTriangles` in `GenerateModel.bat` `[2/8]` [VERIFIED-by-inspection: the key appears in no repo file; the post-hoc filter is the owner-specified recipe, docs/history/settings-evaluation-2026-07 §7]. The two routes were never compared — **the key is not mentioned anywhere in the repo's settings evaluation** [OPEN]. |
 | `mvsMinSampleDistance` | float | `0.0` | ≥ 0, in project CRS units | Minimal distance between two vertices = final model density. **Only meaningful on a scaled/georeferenced scene**; Epic warns to reset it per project. |
 | `mvsPreviewMeshStrategy` | enum | `sfm` | `sfm`, `vertexCount` | Preview strategy: use the sparse cloud, or target a vertex count. |
 | `mvsPreviewMaxVetrexCountInModel` *(sic)* | int | `10000000` | int > 0 | Preview max vertex count; only with `vertexCount`. |
@@ -449,11 +449,11 @@ production consequences, both paid for:
    three models including `_HighPoly_Raw` [FINDINGS 2026-07-28, HANDOFF
    2026-07-29 §"THE DELIVERABLE"], while the H2024 probe found it absent
    [FINDINGS 2026-07-29]. **Do not assume either outcome — check by
-   `-selectModel` before depending on the name.** Both `HANDOFF.md` ("Three
+   `-selectModel` before depending on the name.** Both `docs/history/HANDOFF-archive.md` (2026-07-29 section, "Three
    kept models each: `_HighPoly_Raw`, …") and the `GenerateModel.bat` docstring
    ("Models kept … `<comp>_HighPoly_Raw`") **still state the unconditional
    version and are still wrong as shipped** [VERIFIED-by-inspection:
-   `GenerateModel.bat` lines 26–30, `HANDOFF.md` line 38, 2026-08-04].
+   `GenerateModel.bat` lines 26–30, `docs/history/HANDOFF-archive.md`, 2026-08-04].
 
    **[SUPERSEDED on the export side] Check the project, not `-selectModel`.** On NA165
    H2060 the master project's own XML listed `<comp>_HighPoly_Raw` for all 20
@@ -667,7 +667,7 @@ Repo presets, all derived from a single 50 % GUI export:
 `SimplifyNoise_Params.xml` (70 % rel) and `SimplifySmooth_80per_Params.xml`
 (80 % rel) are **placeholders derived from the 50 % template**; if owner GUI
 presets for "noise" and "smooth" simplification exist they should be exported
-over these files [VERIFIED-as-caveat: docs/settings-evaluation-2026-07 §7;
+over these files [VERIFIED-as-caveat: docs/history/settings-evaluation-2026-07 §7;
 [OPEN] standing self-audit item].
 
 Four 80 % passes compound to `0.8⁴ ≈ 40.96 %` of the post-`SimplifyNoise`
@@ -878,7 +878,7 @@ water-column haze. RealityScan **Image Layers**
 
 The production recipe textures **after** `-closeHoles` + `-cleanModel`, not
 before. The reasoning was tested against the alternatives
-[VERIFIED-as-design-decision with mechanism: docs/settings-evaluation-2026-07 §7]:
+[VERIFIED-as-design-decision with mechanism: docs/history/settings-evaluation-2026-07 §7]:
 
 | Strategy | Result |
 |---|---|
@@ -1741,7 +1741,7 @@ relabel"; `modules/export_deliverables.py::resolve_relabel`, `judge_export`;
 ```bat
 py -3.13 modules\export_deliverables.py --project <NA167 smoothed .rsproj> --exports <EMPTY dir> ^
     --names <list> --relabel-to epsg:32653 ^
-    --flight-log C:\Users\jonat\Desktop\NA167_H2075_9-11-26\raw\nav\flight_log_53N.txt ^
+    --flight-log <dive>\raw\nav\flight_log_53N.txt ^
     --relabel-reason "owner decision 2026-10-03, remedy (A), FINDINGS 2026-10-03 [NA167 H2075]" ^
     --keep-project --mesh-suffix Smoothed_Textured
 ```
@@ -2544,7 +2544,7 @@ assembly — the longest-standing open item, open since 2026-07-23, with owner
 GUI screenshots as the interim proxy), and **`componentMedianError` /
 `componentMeanError` are the candidate answer to U14** (per-component
 reprojection error headless, needed for twin-keeper choice)
-[VERIFIED-as-candidate: `testing/ALIGN_MERGE_HARDENING_PLAN.md` U7/U14].
+[VERIFIED-as-candidate: `docs/history/ALIGN_MERGE_HARDENING_PLAN.md` U7/U14].
 [OPEN] — the blocker is that `-exportReport` has **never been run here**, and
 the sibling `-exportRegistration` is known to block forever headless without a
 params file, so the cell explicitly flags a blocking risk. Note that both cells
@@ -2727,7 +2727,7 @@ whose head and tail belonged to different runs
 ### 21.1 Minimal: aligned project → high model → textured OBJ
 
 ```bat
-set "MD=C:\Users\jonat\Desktop\CoyoteThings\RealityScan_CLI\modules\realityscan_interface\RS_CLI\Metadata"
+set "MD=<repo>\modules\realityscan_interface\RS_CLI\Metadata"
 
 RealityScan.exe -load "F:\na156_h2024_v2\aligned\zone_1.rsproj" ^
   -selectMaximalComponent ^
@@ -2872,7 +2872,7 @@ Each with the cheapest probe that answers it.
 | 23 | Does classification (`-dtmClassify`) produce a usable ground/artificial split on ROV bathymetry, and which `modelType` fits a wreck on a seabed? | `-dtmClassify` on the 133-camera component; non-destructive (creates a new classification object). |
 | 24 | Is `-uploadToSketchfab` incompatible with `-disableOnlineCommunication`? | Run both in one command sequence and read the result code. |
 | 25 | Does `-importCache` (split GPU/CPU depth-map workflow) interact correctly with `RS_GPU_DEVICES` instance pinning? | Smoke fixture across two instances; ~10 min. |
-| 26 | **[Largely superseded: FINDINGS 2026-09-02 found `_HighPoly_Raw` in the project XML for every NA165 component, and NA167 holds it for all 61 - sec. 5.4. Read the project XML, not a `-selectModel` without the component selected.]** **Does `<tag>_HighPoly_Raw` survive when step `[2/8]` is skipped?** The 2026-07-29 mechanism says the rename is what consumes the name, and `:try_filter` skips the rename on an empty selection - which would explain why H2023 PD6 kept the model and H2024's `cluster_4_a1_c0` did not (sec. 5.4). Until settled, `HANDOFF.md` and the `GenerateModel.bat` docstring are both stating an unconditional claim that is at best conditional. | On any modelled component, read the `expected_select_*.txt` evidence files to see whether `[2/8]` fired, then `-selectModel <tag>_HighPoly_Raw` and compare. Seconds, no recomputation. |
+| 26 | **[Largely superseded: FINDINGS 2026-09-02 found `_HighPoly_Raw` in the project XML for every NA165 component, and NA167 holds it for all 61 - sec. 5.4. Read the project XML, not a `-selectModel` without the component selected.]** **Does `<tag>_HighPoly_Raw` survive when step `[2/8]` is skipped?** The 2026-07-29 mechanism says the rename is what consumes the name, and `:try_filter` skips the rename on an empty selection - which would explain why H2023 PD6 kept the model and H2024's `cluster_4_a1_c0` did not (sec. 5.4). Until settled, `docs/history/HANDOFF-archive.md` and the `GenerateModel.bat` docstring are both stating an unconditional claim that is at best conditional. | On any modelled component, read the `expected_select_*.txt` evidence files to see whether `[2/8]` fired, then `-selectModel <tag>_HighPoly_Raw` and compare. Seconds, no recomputation. |
 | 27 | `unwrapMinTexelSize` / `unwrapMaxTexelSize` are each documented **twice** with different types (0–5 enum for `AdaptiveTexelSize`, float for custom `FixedTexelSize`) — are they one setting whose parse depends on `unwrapStyle`, or two binary settings the Help's table merged? Writing metres where ordinals are expected would silently produce a wrong texel budget. | Set `unwrapStyle=AdaptiveTexelSize` in the GUI Unwrap tool, export the params, read what is written for both keys; repeat with `FixedTexelSize` + type `5`. Minutes. |
 | 28 | `mvsFltUnwrapTexSide` is one key, but the GUI Simplify tool exposes **custom minimal *and* maximal** texture resolution. Which key carries the second? (`mvsFltUnwrapMinTexSideCustom` / `mvsFltUnwrapMaxTexSideCustom` are binary strings.) | Set a custom resolution range in the Simplify tool, export params, diff against `Simplify50Per_Params.xml`. Minutes. |
 | 29 | Would `MvsGeometryMarginStyle=true` (drop marginal triangles at mesh time) beat the post-hoc `[2/8]` filter on runtime or quality? Never compared; the key appears in no repo file and in no settings evaluation. | One `-set "MvsGeometryMarginStyle=true"` + `-calculateHighModel` on the 133-camera component against its 40.1 min baseline, then compare against a `[2/8]`-filtered run. ~80 min. |

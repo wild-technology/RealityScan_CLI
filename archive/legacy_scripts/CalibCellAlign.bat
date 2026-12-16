@@ -6,7 +6,7 @@
 :: The ladder is closed: FINDINGS [ON2026] 2026-08-09 calibration ladder
 :: VERDICT (do not adopt); its groups mode was already a hard error. Its
 :: rs_preflight.WORKFLOWS row and the tests that ran it were removed with
-:: the move; the launch guard still refuses it by name. The body carries the
+:: the move. The body carries the
 :: 2026-10-02/03 ports (the gate, AlignZone all-keys loop).
 :: Everything below this header is the file as it left Scripts, byte for
 :: byte. FINDINGS 2026-10-04 [HARNESS].
@@ -21,14 +21,14 @@ setlocal
 ::
 :: Owner finding 2026-08-08: same-name XMP sidecar auto-import is
 :: UNRELIABLE; calibration priors travel via EXPLICIT commands
-:: (FINDINGS.md "sidecar AUTO-IMPORT retired"). Hooks:
+:: (docs/log/FINDINGS-2026-Q3.md "sidecar AUTO-IMPORT retired"). Hooks:
 ::
 ::   RS_CALIB_MODE  ""/unset : control cell - behaves as AlignZone.bat
 ::                  groups   : RETIRED 2026-08-08 - hard error. The
 ::                             -setPriorCalibrationGroup/-setPriorLensGroup
 ::                             commands return success but do NOT stick
 ::                             (proven by solved-focal-equality census;
-::                             FINDINGS.md "calibration-CLI probe").
+::                             docs/log/FINDINGS-2026-Q3.md "calibration-CLI probe").
 ::                             Group-only cells use xmp mode with
 ::                             groups-only XMPs instead.
 ::                  xmp      : add every image WITH its calibration XMP
@@ -106,7 +106,7 @@ call :run -importFlightLog "%flight_log_dir%" "%flight_log_params_dir%" || goto 
 
 if /I not "%RS_CALIB_MODE%" == "groups" goto :groupsDone
 echo ERROR: RS_CALIB_MODE=groups is RETIRED - -setPriorCalibrationGroup
-echo   silently does not stick from the delegated CLI (FINDINGS.md
+echo   silently does not stick from the delegated CLI (docs/log/FINDINGS-2026-Q3.md
 echo   2026-08-08, calibration-CLI probe). Use xmp mode with groups-only
 echo   XMPs for a grouping-only cell.
 goto :fail

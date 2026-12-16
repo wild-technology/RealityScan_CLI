@@ -548,8 +548,8 @@ def check_relabel_reason(reason: str | None) -> str:
             'it goes into every relabel record, and repeating or checking a '
             'relabel by hand quotes it on a cmd line (--reason "..."), where '
             'cmd ends the quoting at a ", expands % twice, doubles ^ and acts '
-            'on & | < > (CONTRIBUTING.md hard rule 8). Use printable ASCII without '
-            'those characters.')
+            'on & | < > (CONTRIBUTING.md hard rule 8). Use printable ASCII '
+            'without those characters.')
     if len(text) > _REASON_MAX:
         raise FrameError(
             f'--relabel-reason is {len(text)} characters; at most '
@@ -626,8 +626,8 @@ def resolve_relabel(relabel_to: str, *, crs: str | None = None,
                 f'--flight-log {flight_log} carries {", ".join(bad)}: under '
                 f'--relabel-to it reaches ExportDeliverables.bat as '
                 f'{FLIGHT_LOG_ENV} and its tail quotes it on a `call` line, '
-                'where cmd expands % twice and doubles ^ (CONTRIBUTING.md hard '
-                'rule 8). Copy the flight log to a path without them.')
+                'where cmd expands % twice and doubles ^ (CONTRIBUTING.md '
+                'hard rule 8). Copy the flight log to a path without them.')
         derived = (crs_for_flight_log(flight_log) or '').lower() or None
         if derived == twin:
             raise FrameError(
@@ -829,8 +829,9 @@ def check_mesh_suffix(suffix: str) -> str:
             f'--mesh-suffix {suffix!r} is not a model suffix: '
             'ExportDeliverables.bat exports <component>_<suffix> as the OBJ '
             'and the FBX and expands it inside a quoted model name on a cmd '
-            'line (CONTRIBUTING.md hard rule 8), so it takes ASCII letters, digits '
-            'and underscores only, e.g. --mesh-suffix Smoothed_Textured. '
+            'line (CONTRIBUTING.md hard rule 8), so it takes ASCII letters, '
+            'digits and underscores only, e.g. --mesh-suffix '
+            'Smoothed_Textured. '
             f'Leave the flag out for <component>_{DEFAULT_MESH_SUFFIX}.')
     return suffix
 
@@ -930,8 +931,8 @@ def existing_exports(exports_dir: str, names: list[str]) -> list[str]:
     do-nothing export would be satisfied by the last run's files outright.
     A kind this run does not write (las under the local frame) is counted
     too: publish_batch takes every folder it finds. Deliverables are never
-    overwritten (CONTRIBUTING.md, driving mandate 3), so a non-empty folder is a
-    refusal before the boot, not a cleanup.
+    overwritten (docs/AGENT_OPERATIONS.md mandate 3), so a non-empty
+    folder is a refusal before the boot, not a cleanup.
     """
     found = []
     for name in names:
@@ -973,7 +974,8 @@ def missing_exports(exports_dir: str, names: list[str]) -> list[str]:
 
 def _ascii(text: str) -> str:
     """The cp1252 console raises on a character it cannot encode, and a
-    finding quotes paths and sidecar values verbatim (CONTRIBUTING.md)."""
+    finding quotes paths and sidecar values verbatim (CONTRIBUTING.md,
+    Environment)."""
     return str(text).encode('ascii', 'backslashreplace').decode('ascii')
 
 

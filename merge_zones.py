@@ -3,7 +3,7 @@
 
 Replaces the maximal-fraction ladder with the workflow the bow/hull
 governing intent requires (HANDOFF workflow-evaluation queue;
-docs/MERGE_REWORK_RECOMMENDATIONS.md):
+docs/history/MERGE_REWORK_RECOMMENDATIONS.md):
 
 1. Manifests -> twin resolution -> border graph -> CONNECTED CLUSTERS.
    Components whose UTM bboxes never touch are different physical
@@ -71,7 +71,6 @@ from modules import component_manifest
 from modules import rs_preflight
 from modules import scale_oracle
 from modules.flight_logs import (assert_one_zone,
-                                 utm_zone_from_flight_log_name,
                                  write_flight_log_params)
 from modules.harvest_guard import assert_harvestable
 from modules.realityscan_interface.realityscan_cli import (
@@ -88,7 +87,7 @@ LOCAL_FLIGHT_LOG_TEMPLATE = os.path.join(METADATA_DIR,
                                          'FlightLogParamsLocal.xml')
 
 # Escalation ladder - one variable per rung. Order is revisited by the
-# D7 probe verdict (testing/MERGE_TEST_PLAN.md "D7 probe wave"): if
+# D7 probe verdict (docs/history/MERGE_TEST_PLAN.md "D7 probe wave"): if
 # align-rematch is the only content-capable mechanism for duplicate-path
 # zones, put it first via rs_settings merge.ladder="content_first".
 LADDERS = {
@@ -859,8 +858,6 @@ def merge_cluster(cli: RealityScanCLI, cluster: list[dict], cluster_idx: int,
     for m in current:
         members_union |= set(m['images'])
 
-    cluster_names = {os.path.basename(os.path.dirname(m['rsalign']))
-                     for m in current}
     log_path, params_path = build_union_flight_log(
         images_root, cdir, logger,
         only_basenames={b.lower() for b in members_union}, tag=tag)
@@ -1443,7 +1440,7 @@ def drive() -> int:
         assert_harvestable(images_root, logger)
     except RuntimeError as exc:
         logger.error('%s The peel harvest cannot cross a directory junction '
-                     '- FINDINGS.md "The peel harvest cannot cross a '
+                     '- docs/log/FINDINGS-2026-Q3.md "The peel harvest cannot cross a '
                      'directory junction (2026-07-27)".', exc)
         return 1
 
@@ -1505,7 +1502,7 @@ def drive() -> int:
 
     # Reuse converged clusters from a previous run of the SAME ladder over the
     # SAME inputs. A cross-zone merge costs hours per cluster - NA165/H2063
-    # lost a 12 h run to a harness restart with three clusters already
+    # lost a 12 h run to a driver restart with three clusters already
     # converged - and each converged cluster is a finished, self-contained
     # result already on disk. Only CONVERGED clusters are reused; one that was
     # mid-ladder when the run died is redone from its inputs.
@@ -1637,7 +1634,7 @@ def drive() -> int:
               'Multi-component outcomes are CORRECT for multi-feature dives '
               '(bow/hull). Evaluate each component in the GUI before models.',
               '',
-              '', 'METRIC SCALE (testing/scale_oracle.py, band '
+              '', 'METRIC SCALE (modules.scale_oracle, band '
               f'{scale_min:.2f}-{scale_max:.2f}, gate '
               f'{"ON" if scale_gate else "OFF"}):']
     if input_scales:
@@ -1650,7 +1647,7 @@ def drive() -> int:
               'mode exports no XMPs, so nothing here observes the assembled '
               'project itself - in particular its METRIC SCALE is unmeasured, '
               'and -update is a similarity fit that can set it. Run '
-              'testing/scale_oracle.py on the input components for the '
+              'tools/scale_oracle.py on the input components for the '
               'pre-assembly figure; measuring the deliverable needs a pose '
               'export from a COPY of the saved project.']
     # The gate file is a TERMINAL-STATE document naming a project the

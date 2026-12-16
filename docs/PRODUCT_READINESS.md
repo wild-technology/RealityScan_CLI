@@ -1,8 +1,8 @@
 # Product readiness backlog — RealityScan_CLI as a shipping analysis product
 
 Working queue distilled from three evidence streams (2026-08-05 review,
-2026-08-08 re-audit — 17 agents, every must-fix adversarially verified at
-HEAD — and 2026-08-08 persona role-play: four "knows the data, not the
+2026-08-08 re-audit — every must-fix verified against HEAD — and
+2026-08-08 user-scenario walkthrough: four "knows the data, not the
 tool" users driving the real tool on fixture data). Owner bar: software
 quality + user-delivery/expectations/experience + scientific rigor as an
 ANALYSIS PRODUCT. END GOAL: a single unified component per major surveyed
@@ -70,7 +70,7 @@ hash. Every fix ships with a test or an empirical verification transcript.
    Add a post-export measured-scale verification + record the result.
 4. **No provenance travels with deliverables** — `final\` holds geometry
    only. Emit DELIVERABLE_MANIFEST.json + rendered README per export
-   (persona draft schema in the role-play report: role/feature/path/
+   (persona draft schema in the scenario report: role/feature/path/
    format/scale/units/coordinate_frame/nav_version/mesh stats/sha256,
    plus variant and checkpoint roles); point the workspace census at it.
 5. **No customer-visible accuracy statement** — the analysis-product
@@ -208,8 +208,8 @@ hash. Every fix ships with a test or an empirical verification transcript.
   RS_ALIGN_PARAMS / RS_CACHE_DIR / RS_INSTANCE (fixed alongside batch 2).
 
 ## Design anchors (persona-drafted, adopt when implementing items 4/12)
-- PRE-FLIGHT CHECKLIST: see role-play report `config-confidence`
+- PRE-FLIGHT CHECKLIST: see scenario report `config-confidence`
   transcript (8 confirmations, each mapped to today's mechanism).
-- DELIVERABLE_MANIFEST.json: see role-play report `downstream-products`
+- DELIVERABLE_MANIFEST.json: see scenario report `downstream-products`
   transcript (schema v1 with PRIMARY/variant/project/checkpoint roles,
   feature labels bound to user vocabulary, nav_version, sha256).

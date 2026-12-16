@@ -241,7 +241,7 @@ def test_geoall_help_does_not_prompt():
     `geoall.py --help` was an EOFError traceback - in the file the docs
     call the canonical georeferencer."""
     proc = subprocess.run(
-        [sys.executable, os.path.join(REPO_ROOT, 'geoall.py'), '--help'],
+        [sys.executable, os.path.join(REPO_ROOT, 'tools', 'geoall.py'), '--help'],
         stdin=subprocess.DEVNULL, capture_output=True, text=True,
         cwd=REPO_ROOT)
     assert proc.returncode == 0, proc.stderr

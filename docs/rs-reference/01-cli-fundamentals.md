@@ -220,7 +220,7 @@ files from Python (`encoding='utf-8'`, no BOM) or with
 
 | Trap | Effect | Mitigation |
 |---|---|---|
-| LF-only line endings in a `.bat` | cmd's `call :label` search is byte-offset sensitive; the same `call :run` resolved ten times then failed with "The system cannot find the batch label specified - run" | All workflow `.bat` files must be CRLF; this repo's `.gitattributes` pins `*.bat text eol=crlf` **and** `*.vbs text eol=crlf` (the hook shim is edited by tooling too) [VERIFIED: NA167 B10; `.gitattributes`] |
+| LF-only line endings in a `.bat` | cmd's `call :label` search is byte-offset sensitive; the same `call :run` resolved ten times then failed with "The system cannot find the batch label specified - run" | All workflow `.bat` files must be CRLF; this repo's `.gitattributes` pins `*.bat text eol=crlf` **and** `*.vbs text eol=crlf` (the VBS hook shim `ErrorWriterLaunch.vbs` gets the same discipline) [VERIFIED: NA167 B10; `.gitattributes`] |
 | `exit /b N` inside a multi-statement parenthesised block | returns 0 to the process caller | single-line chains or `goto :fail` |
 | MSYS/Git Bash invoking a `.bat` | mangles cmd switches (`/c` → `C:\`) | invoke via PowerShell, `cmd //c`, or (as the Python layer does) `subprocess.Popen([script_path] + args)` with no explicit `cmd /c` prefix [VERIFIED: `realityscan_cli.py` comment] |
 | Console-subsystem children under a windowless parent | each pops a visible console window — hundreds over a long run | `CREATE_NO_WINDOW` on every helper subprocess; a GUI-subsystem host (`wscript.exe`) for hooks fired by RealityScan [VERIFIED: FINDINGS 2026-07-23] |
@@ -395,8 +395,8 @@ What that means operationally:
   still end up with a modal on screen and an instance that never completes its queued command.
 - The CLI has no way to observe that state. Detecting it requires a human glance or a screenshot.
   This is the single largest item on this pipeline's blindness list: **semantic and modal state is
-  invisible to the CLI while every command still "succeeds"**. [VERIFIED-as-policy: CONTRIBUTING.md,
-  research working agreement §1.2]
+  invisible to the CLI while every command still "succeeds"**. [VERIFIED-as-policy:
+  CONTRIBUTING.md]
 
 GUI-visible operation for debugging: this repo's boot script honours `RS_HEADLESS=0`, which blanks
 the `-headless` flag; delegation and monitoring work identically with the UI visible
@@ -610,7 +610,7 @@ Two distinct uses, one documented and one not:
 - **Undocumented and load-bearing:** **errorlevel is 0 if and only if the instance exists.** This is
   the readiness test at boot and the shutdown verification at teardown.
   [UNDOCUMENTED / VERIFIED: `startRealityScan.bat`, `realityscan_cli.py:is_instance_running`]
-  Note for anyone reading the repo's own notes: `testing/NA167_SESSION_NOTES.md` §1 presents this
+  Note for anyone reading the repo's own notes: `docs/history/NA167_SESSION_NOTES.md` §1 presents this
   errorlevel contract under the label "Official". It is not — the shipped Help documents `-getStatus`
   only as returning a progress status, and says nothing about the exit code. The behaviour is real,
   the provenance label in that file is wrong. [CONTRADICTED, internal to this repo]
@@ -747,8 +747,9 @@ three-zone grow to 4,131 images (strategy B, 3,906 registered = 94.6 %) took **4
 **169 min** for the equivalent joint align (strategy C) [VERIFIED: NA167 #19, FINDINGS 2026-07-24].
 Startup and shutdown are the only bounds. [CONTRIBUTING.md hard rule 3]
 
-**Internal inconsistency to be aware of:** `CONTRIBUTING.md` documents the shutdown bound as 300 s while
-the code uses 900 s. The code is authoritative for behaviour; the prose is stale.
+**Internal inconsistency, since resolved:** hard rule 3 in `CONTRIBUTING.md` once documented the
+shutdown bound as 300 s while the code used 900 s. The rule now defers to the constants in
+`realityscan_cli.py`; the code is authoritative for behaviour.
 [CONTRADICTED, internal to this repo: `realityscan_cli.py` lines 190–191 vs `CONTRIBUTING.md` hard rule 3]
 
 Shutdown timing has only ever been verified on **small** scenes. The bound for a 4,000+ camera scene

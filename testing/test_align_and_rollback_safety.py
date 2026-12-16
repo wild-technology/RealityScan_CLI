@@ -83,8 +83,8 @@ def _batched(root, zones=('zone_1', 'zone_2'), with_log=True, images=True):
 
 
 class _Store:
-    """SettingsStore-shaped (get/set) and in memory: testing.md, never the
-    repository's rs_settings.json."""
+    """SettingsStore-shaped (get/set) and in memory, never the repository's
+    rs_settings.json (docs/CONVENTIONS.md, Test suite)."""
 
     def __init__(self, data):
         self.data = data

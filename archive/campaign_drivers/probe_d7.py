@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""D7 + Q9 merge-mechanism probe (see testing/MERGE_TEST_PLAN.md,
+"""D7 + Q9 merge-mechanism probe (see docs/history/MERGE_TEST_PLAN.md,
 "D7 probe wave").
 
 Builds a zero-overlap duplicate-path pair from the smoke minis, aligns

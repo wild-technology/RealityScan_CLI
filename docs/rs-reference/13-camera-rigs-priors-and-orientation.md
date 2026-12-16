@@ -234,7 +234,7 @@ Facts about this form:
   priors on any later `-add`, and the original prior content measurably reduced
   registration (§7.5). [VERIFIED: NA167 B7]
 - `Camera:CalibrationGroup` and `Camera:LensDistortionGroup` are the **only** mechanism
-  that can separate EXIF-identical cameras. [VERIFIED: docs/settings-evaluation-2026-07 §1–2]
+  that can separate EXIF-identical cameras. [VERIFIED: docs/history/settings-evaluation-2026-07 §1–2]
 - The element-vs-attribute form and the 1.0-vs-1.1 namespace are both accepted.
   [VERIFIED-by-consequence: the calibration groups demonstrably took effect, FINDINGS
   2026-07-26] [UNDOCUMENTED: no Help coverage of the `Camera:` namespace at all]
@@ -662,7 +662,7 @@ Alignment in such case will take just a few seconds." [OFFICIAL: appbasics/camer
 multi-camera rigs. Port and Starboard on the ROV rig share a lens *spec* but are different
 units. The pre-2026-07 writer grouped three cameras together as "12 mm fisheye" when one of
 them was a rectilinear 17 mm — plausibly the whole explanation for the priors A/B that cost
-6.7 points of registration (§7.5). [VERIFIED: docs/settings-evaluation-2026-07 §2]
+6.7 points of registration (§7.5). [VERIFIED: docs/history/settings-evaluation-2026-07 §2]
 
 ### 4.4 Proof that XMP grouping works (and how it was measured)
 
@@ -899,7 +899,7 @@ the same six slots. [OFFICIAL: tutorials/editselectioncommand]
 - **How observed**: parsing `xcr:` attributes out of every sidecar produced by the PD-6
   identity harvest, then grouping by camera. [VERIFIED: FINDINGS 2026-07-26; PD-2]
 - **Consequence**: a mixed fisheye/rectilinear rig gets **one** model. This retires the
-  "per-camera model via XMP" design in `docs/settings-evaluation-2026-07 §3`. Supplying
+  "per-camera model via XMP" design in `docs/history/settings-evaluation-2026-07 §3`. Supplying
   measured coefficients per group remains useful and per-group.
 - An earlier repo statement — "per-image XMP overrides the global key"
   (settings-evaluation §3) — is **SUPERSEDED**.
@@ -1179,7 +1179,7 @@ XMP camera positions and flight-log priors. Orientations are deliberately **not*
 *"Six rotation-convention candidates were tested against the flight-log yaw/pitch/roll; none
 matched (best mean error ~77°)."* Writing orientations in an unverified convention would
 poison future priors, which carry weight 10.
-[VERIFIED: docs/code-review-2026-07 Part 3, "Deliberate non-changes"]
+[VERIFIED: docs/history/code-review-2026-07 Part 3, "Deliberate non-changes"]
 That result is the strongest single reason to treat the export-side rotation convention as
 **unestablished for this pipeline**, not merely undocumented.
 
@@ -1374,7 +1374,7 @@ direction.** [SUPERSEDED-in-scope]
 **Correct calibration priors help structurally.** Calibration XMP sidecars at align time cut
 zone_1 fragmentation from **9 components to 3** at equal-or-better registration (4,405/4,540
 = 97.0 % fresh vs 4,392 = 96.7 % production), same imagery, same box.
-[VERIFIED: FINDINGS 2026-07-24; docs/FRESH_RUN_2026-07-24.md]
+[VERIFIED: FINDINGS 2026-07-24; docs/history/FRESH_RUN_2026-07-24.md]
 
 **Over-tight *position* priors fragment solves and corrupt scale** — the decisive 2×2 on a
 665-image known-good component:
@@ -1417,7 +1417,7 @@ re-alignment of all five H2024 zones (one variable: the 7-column format
 zone_2 1.014, zone_4 0.904 (3 vs 5) — but **zone_3 and zone_5 registered NOTHING AT ALL**:
 zero components, empty harvest, "Identity capture finished after 0 component(s)" after 12.7
 and 32.4 minutes. **Orientation priors are load-bearing for registration on this data, not
-harmful.** [VERIFIED: HANDOFF 2026-07-27; driver `testing/ab_orientation_priors.py`;
+harmful.** [VERIFIED: HANDOFF 2026-07-27; driver `archive/campaign_drivers/ab_orientation_priors.py`;
 results at `F:/na156_h2024/ab_position_only/ab_results.json`]
 
 **CONTAMINATION FLAG on every orientation conclusion.** Imported YPR is read in NED with a
@@ -1475,7 +1475,7 @@ Facts about the frames established here:
 - **`xcr:Position` in exported XMPs is in a GRID-ANCHORED LOCAL frame, not UTM.** Verified
   on zone_9: the values are small and local, the anchor is the grid origin, and the
   lat/long XMP attributes are **garbage** (e.g. `179.98N`). Fit local→UTM with
-  `poses2flightlog.py`. [VERIFIED: NA167 B10-adjacent, 2026-07-23; docs/code-review-2026-07]
+  `poses2flightlog.py`. [VERIFIED: NA167 B10-adjacent, 2026-07-23; docs/history/code-review-2026-07]
   [OPEN: cell U13 — re-verify on an **original** georeferenced zone scene; if positions are
   UTM there, manifests could carry true per-camera positions and better bboxes. Open since
   2026-07-23.]
@@ -1532,13 +1532,13 @@ Two design facts, both deliberate:
 - **Scale is locked at 1.** The alignment already pins scale via the camera priors, and
   fitting scale against noise-dominated nav data collapses it — **0.50 observed on
   zone_9**. `--allow-scale` exists for diagnostics only.
-  [VERIFIED: docs/code-review-2026-07 Part 3]
+  [VERIFIED: docs/history/code-review-2026-07 Part 3]
 - **Orientations are not rewritten** — see §6.6.
 
 Measured output on the zone_9 subset: residual vs prior **4.3 m median, 10 m p95** —
 comfortably inside the 10 m accuracy the log claims for itself, i.e. the residual magnitude
 is a usable estimate of USBL/DVL navigation error.
-[VERIFIED: docs/code-review-2026-07]
+[VERIFIED: docs/history/code-review-2026-07]
 
 ### 8.4 Georeferencing verification is still a blind spot
 

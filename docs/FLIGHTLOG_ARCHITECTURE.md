@@ -5,7 +5,7 @@ flight logs + settings-XML modification; bake master/zone flight-log
 generation into zoning for BOTH nav sources (COLMAP bridge and
 ROVDataConcat); image locations hardcoded as complete paths; flight log
 loaded at every alignment step. This document records the
-investigation (4-agent sweep, 2026-08-08, evidence in FINDINGS.md), the
+investigation (doc/binary sweep, 2026-08-08, evidence in docs/log/FINDINGS-2026-Q3.md), the
 assumption checks the owner asked for, and the implementation plan.
 
 ## 1. Assumption checks (owner: "check my assumptions")
@@ -19,7 +19,7 @@ path in both components. Batch Directory today materializes zone
 overlap as per-zone physical COPIES (batch_directory.py:958-959), so
 `zone_1\...\img.jpg` and `zone_2\...\img.jpg` are DISTINCT cameras;
 overlapping components share nothing, and `-mergeComponents` exits
-SUCCESS while silently leaving them separate (FINDINGS.md:326-342 —
+SUCCESS while silently leaving them separate (docs/log/FINDINGS-2026-Q3.md —
 already queued as a production defect).
 
 Full-path flight-log rows are documented-legal (`Image — Image name
@@ -28,7 +28,7 @@ defineimportformat.htm) and REQUIRED — but not sufficient. The fix is
 both halves:
   1. ONE canonical image pool; zones reference the SAME on-disk paths
      (image lists / hardlinks — junction points silently break XMP
-     export, FINDINGS.md:1987-2002, hardlinks validated).
+     export, docs/log/FINDINGS-2026-Q3.md, hardlinks validated).
   2. Flight-log rows carry the canonical FULL path per image.
 Then overlap images are genuinely shared cameras and merges can fuse.
 Basename-vs-path matching semantics when rows carry bare names are
@@ -169,7 +169,7 @@ row-driven, not key-driven.
      P3 full-path + duplicate-basename matching → P4 re-import onto
      aligned scene → P5 calibration columns + grouping modes.
 
-## 5b. Probe results (2026-08-08, same evening — FINDINGS.md has detail)
+## 5b. Probe results (2026-08-08, same evening — docs/log/FINDINGS-2026-Q3.md has detail)
 
   - P3 CLOSED: path rows match EXACT-PATH (no basename fallback, loud
     per-row failure on mismatch); bare rows match basename. Pool

@@ -13,8 +13,8 @@ rc=0 - the corruption is silent):
   'D:\\dive\\a=b\\exports'            -> split; later positionals shift
   'D:\\dive\\with,comma\\final'       -> split
 
-CONTRIBUTING.md hard rule 8 names this trap for delimited DATA; nothing enforced
-it for PATHS, which is what a fresh user supplies.
+CONTRIBUTING.md hard rule 8 names this trap for delimited DATA; nothing
+enforced it for PATHS, which is what a fresh user supplies.
 
 And the boot path accepted '*' as an instance name. '*' means "first
 available instance", a GUI/Epic-Launcher RealityScan answers it, and
@@ -63,7 +63,7 @@ class FakeStore:
 @pytest.fixture(autouse=True)
 def errors_dir(tmp_path, monkeypatch):
     """Lock and marker files go to tmp_path, never the checkout's
-    RS_CLI/Errors (testing.md): a launch that gets past the guards takes
+    RS_CLI/Errors (docs/CONVENTIONS.md, Test suite): a launch that gets past the guards takes
     the instance lock there - RS1.lock, the production instance's name -
     before its first subprocess call."""
     folder = tmp_path / 'Errors'

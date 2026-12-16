@@ -30,7 +30,7 @@ XMP positions - those are grid-anchored local-frame values, not UTM
 (finding B10 context, 2026-07-23).
 
 The manifest history list is the audit trail for every later
-accept/rollback/twin-drop decision (docs/merge-growth-strategy-2026-07.md,
+accept/rollback/twin-drop decision (docs/history/merge-growth-strategy-2026-07.md,
 "Bookkeeping layer").
 """
 from __future__ import annotations
@@ -47,7 +47,7 @@ MANIFEST_SUFFIX = '.manifest.json'
 # members_from_sidecars, _resolve_image_basename, _POSE_TAG,
 # _IMAGE_EXTENSIONS) were removed 2026-08-07 (owner-authorised):
 # superseded by AlignZone.bat's in-session identity loop, verified
-# caller-free since the 2026-07-28 deprecation sweep (root FINDINGS.md).
+# caller-free since the 2026-07-28 deprecation sweep (docs/log/FINDINGS-2026-Q3.md).
 # They live in git history before this commit.
 
 

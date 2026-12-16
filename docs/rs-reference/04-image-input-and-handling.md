@@ -314,7 +314,7 @@ Established here:
   2026-07-22 ever loaded its calibration priors**. Discovered by an arithmetic anomaly in
   sidecar counts (871 "new" `.xmp` appeared in a folder that already held 904).
   [OFFICIAL for the rule: tools/xmpalign]
-  [VERIFIED for the silent failure: NA167 #3 / B7, 2026-07-22; testing/FINDINGS.md]
+  [VERIFIED for the silent failure: NA167 #3 / B7, 2026-07-22; docs/history/TESTING_FINDINGS.md]
 - **Pose-bearing sidecars become exact-pose priors silently** on any later `-add` /
   `-addFolder` of the same images — cross-run contamination unless the tree is cleaned.
   The pipeline sanitises every sidecar back to calibration-only content after each census
@@ -454,7 +454,7 @@ GCP, a distance constraint or a locked XMP.
 confirmed (through Aug 2025) that RealityScan has **no stereo-rig support**, so a
 fixed-baseline ROV rig cannot get BLK3D-style automatic scale
 [VERIFIED-second-hand: COLMAP fact base F-20260723-27, quoted in
-`docs/COLMAP_CROSSOVER.md` §4 and HANDOFF; recorded 2026-07-24, not reproduced here].
+`docs/history/COLMAP_CROSSOVER.md` §4 and HANDOFF; recorded 2026-07-24, not reproduced here].
 But the shipped build plainly *has* rig constructs: the XMP schema carries `xcr:Rig`,
 `xcr:RigInstance` and `xcr:RigPoseIndex` [OFFICIAL: tools/xmpalign], the Selected Input
 panel has a **Rigging** section (Rig ID / Prior / Model) and a **Relative coordinates**
@@ -681,7 +681,7 @@ This is the most consequential and most expensively-learned section in this docu
   shared-camera set is the **deterministic** route `-mergeComponents` fuses through:
   cell D6 merged two zone_6 halves (749 + 342 cameras, **390 shared images**) in 56 min
   of real reconstruction ending "Finalizing 1 component".
-  [VERIFIED: NA167 D6 / testing/MERGE_TEST_PLAN.md, 2026-07-24]
+  [VERIFIED: NA167 D6 / docs/history/MERGE_TEST_PLAN.md, 2026-07-24]
   It is **not the only** route — content overlap alone also fuses; see §12.5, which
   supersedes the "shared cameras are the ONLY mechanism" reading.
 - **Basename, not path, is what the flight-log importer matches on** — bare filenames
@@ -759,7 +759,7 @@ fsutil hardlink list "F:\pool\zone_1\cinema\C231C4652_20231104213612_edt.jpg"
 **Never** `mklink /J` (junction) or `mklink /D` for an image tree RealityScan will write
 sidecars into.
 
-Machine guard used here: `testing/run_h2024_v2.py :: assert_harvestable`, which walks the
+Machine guard used here: `archive/campaign_drivers/run_h2024_v2.py :: assert_harvestable`, which walks the
 image root recursively (a junction one level down blinds the harvest as completely as a
 top-level one) and tests `st_reparse_tag`, because `os.path.islink()` is **False** for
 Windows junctions on some Python builds. Reproduced in full in `F-57` of
@@ -796,7 +796,7 @@ basenames and zero paths** but viewing the same wreck strip — `-mergeComponent
 one 120-camera component (78 + 42 exact, "Finalizing 1 component") both without any flight
 log in the merge scene (70 s) and with a union log + `-update` (57 s).
 Zero *content* overlap ⇒ silent no-fuse regardless of flags or logs.
-[VERIFIED: FINDINGS "D7 RESOLVED", `testing/probe_d7.py`, 2026-07-24]
+[VERIFIED: FINDINGS "D7 RESOLVED", `archive/campaign_drivers/probe_d7.py`, 2026-07-24]
 [SUPERSEDED: the earlier "shared cameras are the ONLY merge mechanism" and "camera
 identity is path identity" conclusions — both were the correct reading of the pre-D7
 evidence and are now known to be sufficient-but-not-necessary. Retained because the
@@ -1274,7 +1274,7 @@ keyed to NA167-era model strings ("ZCAM F6 8-15mm Fisheye Upper") that cannot ma
 current EXIF (`Z CAM` / `E2-F6`, §16.4), and even a matching entry could not distinguish
 two cameras with identical EXIF — matching is per *camera model*, and this rig's cameras
 report the same one. Per-image XMP is the only separator; see §16.4.
-[VERIFIED-by-inspection: docs/settings-evaluation-2026-07 §1, 2026-07-23]
+[VERIFIED-by-inspection: docs/history/settings-evaluation-2026-07 §1, 2026-07-23]
 
 ### 16.4 The EXIF-identical-cameras case — why XMP groups are the only answer here
 
@@ -1332,7 +1332,7 @@ The order-of-magnitude k1 gap is the fisheye declaring itself.
 **Fragmentation effect.** Calibration sidecars present at align time cut zone_1 from
 **9 components to 3** at equal-or-better registration (4,405/4,540 = 97.0 % vs 4,392 =
 96.7 %) on the same imagery and the same box.
-[VERIFIED: FINDINGS 2026-07-24; docs/FRESH_RUN_2026-07-24.md]
+[VERIFIED: FINDINGS 2026-07-24; docs/history/FRESH_RUN_2026-07-24.md]
 
 **But prior *content* can hurt.** An A/B on zone_13 with priors absent (the `.jpg.xmp`
 naming bug) vs promoted went **96.3 % → 89.6 %** on Zeuss. The old writer grouped
@@ -1632,7 +1632,8 @@ to the project. Instead, they are exported directly alongside the depth maps."
   F-20260723-31, quoted in HANDOFF); it is relevant to turbid underwater imagery where a
   mask can remove the only textured pixels in a frame.
   [VERIFIED-second-hand; not reproduced here]
-- **`masking.py` at the repository root is NOT a masking tool.** It renames
+- **`tools/timestamp_rename.py` (formerly `masking.py` at the repository root) is NOT a
+  masking tool.** It renames
   `cam*_YYYYMMDDTHHMMSSZ.jpg` to a timestamp-first form and validates JPEG integrity with
   PIL. Do not mistake it for mask generation.
   [VERIFIED-by-inspection: `masking.py`, 2026-08-04]
@@ -1816,7 +1817,7 @@ subsets, one variant per row, scored on registered cameras:**
 
 [VERIFIED: 2026-07-21 zone_9 A/B, `run_zone9_tests.py` phase 2 (archived 2026-10-04:
 `archive/campaign_drivers/run_zone9_tests.py`); table reproduced
-from `docs/code-review-2026-07.md` §"Preprocessing, measured then baked in"; defaults
+from `docs/history/code-review-2026-07.md` §"Preprocessing, measured then baked in"; defaults
 recorded in `modules/preprocess_images/preprocess_images.py`]
 
 Three things the full grid says that the headline does not:
@@ -1938,7 +1939,7 @@ Everything below is a measurement made through this CLI, not an estimate.
 | Hardlinked image pool | 9,835 files | 35.8 GB logical, **0.05 GB actual** |
 | Image decode census (full decode, not verify) | 8,197 JPGs | zero corruption, `camera_registry.identify` classified all (cinema 4,100 + port 4,097, zero unknown) |
 
-[VERIFIED: FINDINGS.md / HANDOFF.md / testing/MERGE_TEST_PLAN.md cells B and C_joint,
+[VERIFIED: docs/log/FINDINGS-2026-Q3.md / docs/history/HANDOFF-archive.md / docs/history/MERGE_TEST_PLAN.md cells B and C_joint,
 2026-07-21 … 2026-07-28]
 
 **Memory note that belongs here:** joint alignment extrapolates to **~700 GB for a

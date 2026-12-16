@@ -1,7 +1,7 @@
 """modules.verify - the workspace oracle.
 
 The oracle is the thing every other check now trusts, so it gets the
-treatment CONTRIBUTING.md demands of any detector: verified against a
+treatment the project demands of any detector: verified against a
 known-good AND a known-bad case before anything relies on it. The
 known-bad cases here are the ones a camera-count census reports as
 healthy - disagreeing nav between zones, a missing fingerprint, a

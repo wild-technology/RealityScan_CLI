@@ -289,7 +289,7 @@ RealityScan.exe -delegateTo RS1 -selectModel "cluster_0_a2_c0_Simplified_Texture
 :: 2. Read F:\na156_h2024\probe\seed.obj.rsInfo, copy the <ModelExport> element
 ::    into an empty file, save as ModelExportParams_seed.xml.
 :: 3. Hand-tune that file and pass it from then on.
-set "MD=C:\Users\jonat\Desktop\CoyoteThings\RealityScan_CLI\modules\realityscan_interface\RS_CLI\Metadata"
+set "MD=<repo>\modules\realityscan_interface\RS_CLI\Metadata"
 RealityScan.exe -delegateTo RS1 -exportModel "cluster_0_a2_c0_Simplified_Textured" ^
                 "F:\na156_h2024\deliverables\cluster_0\obj\cluster_0.obj" ^
                 "%MD%\ModelExportParams_seed.xml"
@@ -533,7 +533,7 @@ was first committed with settings; "39" stood here until 2026-10-02) [VERIFIED-b
 
 | Key | Value | Note |
 |---|---|---|
-| `sfmDistortionModel` | `Division` | **global and all-or-nothing** — the per-camera XMP `Camera:DistortionModel` hint written by `modules/camera_registry.py` does **not** switch models per camera; every solved camera came back `xcr:DistortionModel="division"` [VERIFIED: FINDINGS 2026-07-26]. The file's own comment records the intent (fisheye Port/Starboard division, rectilinear Cinema/Zeuss brown3) that the setting cannot express. Note `docs/settings-evaluation-2026-07` §4 and FINDINGS 2026-07-23 recommend `Brown3` as the global fallback for this rig class while the shipped file still says `Division` [CONTRADICTED-internal: repo recommendation vs shipped profile; the profile is what runs] |
+| `sfmDistortionModel` | `Division` | **global and all-or-nothing** — the per-camera XMP `Camera:DistortionModel` hint written by `modules/camera_registry.py` does **not** switch models per camera; every solved camera came back `xcr:DistortionModel="division"` [VERIFIED: FINDINGS 2026-07-26]. The file's own comment records the intent (fisheye Port/Starboard division, rectilinear Cinema/Zeuss brown3) that the setting cannot express. Note `docs/history/settings-evaluation-2026-07` §4 and FINDINGS 2026-07-23 recommend `Brown3` as the global fallback for this rig class while the shipped file still says `Division` [CONTRADICTED-internal: repo recommendation vs shipped profile; the profile is what runs] |
 | `sfmEnableCameraPrior` | `true` | the GUI's "use camera priors for georeferencing" |
 | `sfmCameraPriorWeight` | `10.0` | never A/B'd |
 | `sfmCameraPriorWeightOrientation` | `10.0` | never A/B'd |
@@ -1006,7 +1006,7 @@ Behaviour that no key in this profile changes, and that dictates *when* you text
 triangles that any camera saw receive real blended colour. Texture *after* `-closeHoles` +
 `-cleanModel`; texturing a holey model and then reprojecting onto the closed one produces nodata
 patches, because reprojection samples the source **surface**.
-[VERIFIED-as-design-decision with mechanism: docs/settings-evaluation-2026-07 §7, 2026-07-23]
+[VERIFIED-as-design-decision with mechanism: docs/history/settings-evaluation-2026-07 §7, 2026-07-23]
 
 ### 2.8 Texture-reprojection params
 
@@ -1293,10 +1293,10 @@ following the image-layer naming convention. Per-image, the mask layer's availab
 alignment, meshing and texturing is set independently in the Selected input panel.
 [OFFICIAL: tools/mask]
 
-**No mask has ever been driven through this CLI.** `masking.py` exists at the repo root as a
-standalone data-prep script and does not invoke RealityScan; there is no empirical masking result
+**No mask has ever been driven through this CLI.** `tools/timestamp_rename.py` (formerly
+`masking.py` at the repository root) is a standalone data-prep script and does not invoke RealityScan; there is no empirical masking result
 of any kind here, and a staff caution against over-masking is recorded only second-hand.
-[OPEN: nothing in `FINDINGS.md` records a masked run]
+[OPEN: nothing in `docs/log/FINDINGS.md` or `docs/log/FINDINGS-2026-Q3.md` records a masked run]
 
 ### 2.13 Depth / normal / mask maps export params
 
@@ -1640,7 +1640,7 @@ tables (a) and (b), cases `a_*_t2_r90` vs `a_*_t2_r0`]. So the scramble is the r
 unrotated type 2 sidecar needs no search at all: global = vertex + (E, N, Z). The offset is
 **per component** (`10-...` sec. 13.5). `modules/export_oracle.py::read_shift` accepts only
 that observed layout and refuses anything else ("run the probe",
-`testing/probe_export_frames.py`); `cesium_placement` keeps the full candidate search for
+`tools/probe_export_frames.py`); `cesium_placement` keeps the full candidate search for
 sidecars made elsewhere. Every repo type 2 profile now carries zero rotation.
 
 Reference implementation: `modules/cesium_placement.py::resolve_to_global`.
@@ -1792,7 +1792,7 @@ Two of these have direct, recorded relevance here:
   match the WCA cameras' EXIF, and it cannot distinguish two cameras with identical EXIF anyway —
   which is exactly this rig's situation (both cameras report Make `Z CAM`, Model `E2-F6`, with no
   focal length and no lens tag). Per-image XMP `Camera:CalibrationGroup` sidecars are the only
-  mechanism that separates them. [VERIFIED-by-inspection: docs/settings-evaluation-2026-07 §1,
+  mechanism that separates them. [VERIFIED-by-inspection: docs/history/settings-evaluation-2026-07 §1,
   2026-07-23]
 - **`transformdb.xml` is what `MvsExportTransformationPreset` names must match.** It holds 24
   `<transform>` rows — {Blender, 3ds Max, Maya, Maya + Arnold, Unity, Unreal} × four format groups
@@ -2120,7 +2120,7 @@ Rules:
 
 ## 4. This repository's 34 profiles
 
-All at `C:\Users\jonat\Desktop\CoyoteThings\RealityScan_CLI\modules\realityscan_interface\RS_CLI\Metadata\`.
+All at `<repo>\modules\realityscan_interface\RS_CLI\Metadata\`.
 `SetVariables.bat` declares path variables for many of them; the *consuming* script is what matters
 and is listed below.
 
@@ -2387,7 +2387,7 @@ verification below is an *independent* observation of the operation's output.
 
 | Profile type | Independent check | Cost |
 |---|---|---|
-| Alignment | Count pose-bearing `.xmp` sidecars — only registered cameras get pose entries, so the count is a registration census. Then run the metric-scale oracle (`testing/scale_oracle.py`) on the poses: a component at 0.236 registers perfectly and is 1:4.24 scale, invisible in any viewer. | minutes, on artifacts you already produce |
+| Alignment | Count pose-bearing `.xmp` sidecars — only registered cameras get pose entries, so the count is a registration census. Then run the metric-scale oracle (`modules/scale_oracle.py`) on the poses: a component at 0.236 registers perfectly and is 1:4.24 scale, invisible in any viewer. | minutes, on artifacts you already produce |
 | Alignment settings replay | `RealityScan.log` shows `Parsing setting key=value '<key>' failed [err:7155]` when a `-set` was split by cmd. Snapshot the log **immediately** — it is truncated on the next instance boot. | free, but the window is short |
 | Flight-log import | Read `xcr:Position` back out of the exported pose XMPs and fit local→UTM (`poses2flightlog.py`); a correctly georeferenced component fits near-identity. Cross-check the row count: `4,598 log rows − 4,496 cameras = 102` unregistered is benign; a wrong zone shows up as absurd residuals. | minutes |
 | Simplify | Triangle count of the resulting model, and its part count. A profile that forced a singleton would show 1 part on export — the production profile (`simplPreserveParts=2`) shows 4, which is how the §2.4 contradiction was found. Also confirm a **new** model appeared: simplify never edits in place. | seconds, from the export |

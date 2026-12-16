@@ -106,7 +106,7 @@ MOUNTS: dict[str, dict | None] = {
 # FRAGMENTS solves: on the known-good bow fixture, loose gave ONE
 # component at scale ~1.0 under both distortion models, while tight split
 # it into 2-3 and pushed the maximal component's scale further from truth
-# (0.886 / 0.826). See testing/PRIORS_DISTORTION_TEST_PLAN.md "bow 2x2".
+# (0.886 / 0.826). See docs/history/PRIORS_DISTORTION_TEST_PLAN.md "bow 2x2".
 # An intermediate ladder (3/3/0.5 etc.) is untested - queued, and now
 # REACHABLE: these are the defaults of real parameters/flags rather than
 # function locals in two files (audit 2026-08-07 - step 6 of the owner's
@@ -427,8 +427,8 @@ class GeoreferenceImages(RSModule):
         contract as the pitch prior: say nothing rather than invent a lens.
 
         RECON 2026-09-03: 'forbidden' above is the remove-xmp-sidecars rule
-        (CONTRIBUTING.md hard rule 0). On the reconciled tree main's align default
-        still delivers calibration via XMP sidecars pending decision D1
+        (CONTRIBUTING.md hard rule 0). On the reconciled tree main's align
+        default still delivers calibration via XMP sidecars pending decision D1
         (FINDINGS [RECON] 2026-09-03); this column is the sidecar-free route
         and is written regardless of which mechanism is in force.
         """

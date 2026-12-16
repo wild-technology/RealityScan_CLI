@@ -98,7 +98,7 @@ MODES = ('boot', 'reuse', 'attach')
 POLICIES = ('auto', 'hybrid', 'refuse')
 
 # Owner decision 2026-10-02: repair everything that can be repaired, on
-# every execution, with no AI in the loop. `hybrid` is the cautious
+# every execution, unattended (no manual step in the loop). `hybrid` is the cautious
 # variant - repo and install files are still repaired, but app-global pins
 # are NOT pushed into an instance that was already running (they persist
 # into the owner's GUI session). `refuse` writes no file: a repairable
@@ -268,7 +268,8 @@ class Report:
     def pin_commands(self) -> list:
         """The same pins as one command each - [['-set', 'key=value'], ...]
         - for a running instance, where every command is its own
-        -delegateTo (rs-scripts rule: one command per delegation)."""
+        -delegateTo (docs/CONVENTIONS.md, Workflow scripts: one command
+        per delegation)."""
         flat = self.pin_set_args()
         return [flat[i:i + 2] for i in range(0, len(flat), 2)]
 
@@ -335,7 +336,8 @@ class Report:
 
 
 def _ascii(text: str) -> str:
-    """The cp1252 console crashes on anything else (CONTRIBUTING.md)."""
+    """The cp1252 console crashes on anything else (CONTRIBUTING.md,
+    Environment)."""
     return text.encode('ascii', 'backslashreplace').decode('ascii')
 
 
@@ -515,7 +517,7 @@ def read_workspace_value(name: str):
     this cannot be turned into a way to walk the key.
 
     The default `registry_reader` everywhere in this module, and public
-    because testing/probe_export_frames.py fingerprints the same four
+    because tools/probe_export_frames.py fingerprints the same four
     values around a session - a second reader of that key would be a
     second place to get the access mask wrong. What it returns is RAW:
     appConfig carries the account's sign-in state, so a caller hashes it or
@@ -1167,7 +1169,7 @@ WORKFLOWS = {
     # through RealityScanCLI: without a row every probe session logged
     # workflow-unknown twice. It reads no Metadata file - its presets are
     # scratch copies named in a case-list FILE, which
-    # testing/probe_export_frames.py writes and reads back itself.
+    # tools/probe_export_frames.py writes and reads back itself.
     'ProbeExportFrames.bat': Workflow(),
 }
 

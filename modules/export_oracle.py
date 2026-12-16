@@ -192,7 +192,7 @@ TOPOLOGY_CODE = 'non-manifold'
 
 # The driver that settled what a type 2 sidecar looks like (2026-10-02), and
 # the one to run again if a sidecar turns up in a form it did not see.
-PROBE = 'testing/probe_export_frames.py'
+PROBE = 'tools/probe_export_frames.py'
 
 # formatAndVersionUID tokens of the formats that carry points and no surface.
 POINTCLOUD_FORMATS = frozenset({'las', 'laz', 'e57'})
@@ -294,7 +294,7 @@ _SETTINGS = (
 _ASSUMED_NOTE = (
     'This pairing of key and echo has been seen on disk at one value only, '
     'so the pairing may be what is wrong rather than the export: check the '
-    'files that were written, and record what you find in FINDINGS.md.')
+    'files that were written, and record what you find in docs/log/FINDINGS.md.')
 
 # The pairings whose evidence is narrower than every format: setting code
 # -> ({preset value as compared: formats an export at that value was seen
@@ -323,7 +323,7 @@ def _format_note(fmt: str, asked: str, seen: str) -> str:
             'not established, and the pairing may be what is wrong rather '
             'than the export. Check the files that were written (an FBX '
             'part imported into Unreal shows its normals and materials), '
-            'record what you find in FINDINGS.md, and make the pairing '
+            'record what you find in docs/log/FINDINGS.md, and make the pairing '
             f'OBSERVED for {shown} in export_oracle once it is seen.')
 _NOT_APPLIED_NOTE = (
     'RealityScan exits 0 whether or not it applies a preset. Check that the '
@@ -811,7 +811,7 @@ def _check_settings(out: list[Finding], echo: _Echo,
                 'lists X, Y, Z in that order is assumed - no export on '
                 'record tells X from Y - so compare the model against the '
                 'preset by eye before publishing it, and record the result '
-                'in FINDINGS.md.'))
+                'in docs/log/FINDINGS.md.'))
         else:
             out.append(Finding(
                 severity, f'{setting.code}-not-applied', setting.echo,
@@ -1031,7 +1031,7 @@ def read_shift(info: cp.RSInfo) -> tuple[float, float, float]:
     probe = ('Every type 2 sidecar the export-frame probe saw (FINDINGS '
              '2026-10-02) holds "1 0 0 E 0 1 0 N 0 0 1 Z 0 0 0 1". Run the '
              f'probe ({PROBE}) on one small component of this export, record '
-             'what its type 2 sidecar holds in FINDINGS.md, and teach '
+             'what its type 2 sidecar holds in docs/log/FINDINGS.md, and teach '
              'export_oracle.read_shift that form only if it is new.')
     if info.transform is None:
         raise _TransformRefused(
@@ -1149,7 +1149,7 @@ def _check_transform(out: list[Finding], info: cp.RSInfo, echo: _Echo | None,
                 message += (
                     'Neither explains the matrix, so this is a form of type '
                     f'2 sidecar not seen before: run the export-frame probe '
-                    f'({PROBE}) and record what it writes in FINDINGS.md.')
+                    f'({PROBE}) and record what it writes in docs/log/FINDINGS.md.')
             else:
                 message = _then(message.rstrip(), redo)
         elif echo is not None and 'settingsAnchor' in echo.attrs:
@@ -3122,7 +3122,8 @@ class _Parser(argparse.ArgumentParser):
 
 
 def _ascii(text: str) -> str:
-    """The cp1252 console raises on a character it cannot encode (CONTRIBUTING.md).
+    """The cp1252 console raises on a character it cannot encode
+    (CONTRIBUTING.md, Environment).
 
     Paths and sidecar values go into the report verbatim, and the report is
     printed AFTER the verdict is reached: a folder name outside cp1252 turned

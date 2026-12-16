@@ -429,9 +429,9 @@ right to left." [OFFICIAL: tools/flightlogimport]
   `<file>.jpg` matched images physically living in `wca/` and `zeuss/` subfolders of the
   scene's added folder — 34 + 904 images, 93.4% subsequently registered. Conversely,
   `geoall.py` writes `<CameraType>/<file>.jpg` and those logs import too.
-  [VERIFIED: `testing/FINDINGS.md` [NA167 #5], 2026-07-22 — "34 wca + 904 zeuss images in
+  [VERIFIED: `docs/history/TESTING_FINDINGS.md` [NA167 #5], 2026-07-22 — "34 wca + 904 zeuss images in
   subfolders, bare-filename log, 93.4% registered, no err:18002"; and
-  `testing/NA167_SESSION_NOTES.md` §`-importFlightLog` — "Name matching is by **basename** and
+  `docs/history/NA167_SESSION_NOTES.md` §`-importFlightLog` — "Name matching is by **basename** and
   finds images in subfolders (verified: bare filenames matched images living in `wca/` and
   `zeuss/`)". Prefixed form: `geoall.py` line 752.]
 - **Reading:** matching is on the file **basename**, and RealityScan searches the scene's
@@ -454,7 +454,7 @@ The single most important operational fact about `-importFlightLog`.
   reports the process as FAILED** with `err:18002` — "The file contains N images which are
   not in the current scene". The process result code delivered to the completion hook is
   decimal `2181038335` = hex `0x820000FF`, a warning class.
-  [VERIFIED: FINDINGS 2026-07-21; docs/code-review-2026-07 §"False failure on import"]
+  [VERIFIED: FINDINGS 2026-07-21; docs/history/code-review-2026-07 §"False failure on import"]
 - **The errors marker carries only the numeric code**, never the `err:NNNN` text — that
   exists only in `RealityScan.log`, which is truncated on every instance boot. Tolerant
   handlers must match `2181038335`. [VERIFIED: FINDINGS 2026-07-23]
@@ -509,7 +509,7 @@ scene" and the same `0x820000FF` fires. A 25-second "successful" zone align with
 `Added 0 layer images` in the log is the signature. Always
 `-set "appIncSubdirs=true"` before `-addFolder`. [VERIFIED: FINDINGS 2026-07-23]
 
-> **Reading the repo's own notes on this:** `testing/NA167_SESSION_NOTES.md`, under
+> **Reading the repo's own notes on this:** `docs/history/NA167_SESSION_NOTES.md`, under
 > `-addFolder`, still says "in our 2.2 build subfolders were included **without** setting the
 > key (zone_13: wca/ + zeuss/ both imported)". That line is **SUPERSEDED**. FINDINGS
 > 2026-07-23 reconciles it: "that run had `appIncSubdirs` set by the fixed workflow; **the
@@ -576,7 +576,7 @@ calibration*, *Accuracy settings source*.
 Method: the 2.2 `RealityScan.exe` string table was extracted and filtered to settings-key
 shape. Presence of a string is weak evidence a key is live; **absence is strong evidence it
 is not**, because a key the binary never compares against cannot be honoured.
-[VERIFIED-by-inspection: scratchpad `exe_keys_u16.txt` / `exe_keys_u16b.txt`, 2026-08-04]
+[VERIFIED-by-inspection: binary string sweep output `exe_keys_u16.txt` / `exe_keys_u16b.txt` (a temporary directory), 2026-08-04]
 
 **Three keys in this repo's `FlightLogParams.xml` do not exist in the 2.2 binary at all:**
 
@@ -834,7 +834,7 @@ pitch_acc = MOUNTS[family]['p_acc']   # 30.0 zeuss, 15.0 wca_port/wca_cinema,
 imports silently and misplaces everything.** The template in this repo once said
 `+proj=utm +zone=4` (EPSG:32604) — stale from an earlier project — while the cruise being
 processed, NA173_H2103a, is UTM **57S** (EPSG:32757): wrong zone **and** wrong hemisphere,
-with no error raised. [VERIFIED: NA167 #6; docs/code-review-2026-07 §"Wrong coordinate
+with no error raised. [VERIFIED: NA167 #6; docs/history/code-review-2026-07 §"Wrong coordinate
 system"; FINDINGS 2026-07-21/22]
 
 The fix is to derive the CRS from the flight log's own filename tag, never to hand-edit the
@@ -1440,7 +1440,7 @@ section is [OFFICIAL] or [VERIFIED-by-inspection] of shipped schema files; nothi
 [VERIFIED] empirically here. The only adjacent empirical datum is staff-confirmed **absence
 of stereo-rig support** in RealityScan (through Aug 2025), which implies that for a rigid
 multi-camera rig, scale must come from GCPs, distance constraints, or locked XMP poses
-rather than from a declared baseline. [VERIFIED-second-hand: COLMAP fact base F-20260723-27, quoted in `HANDOFF.md` §"PENDING
+rather than from a declared baseline. [VERIFIED-second-hand: COLMAP fact base F-20260723-27, quoted in `docs/history/HANDOFF-archive.md` §"PENDING
 RECONCILIATION with LilyJean/COLMAP findings" — "No stereo-rig support in RealityScan
 (staff-confirmed through Aug 2025): Voyis-rig scale must come from GCPs/distance
 constraints/locked XMP". Second-hand from another project's fact base; not re-verified here.]

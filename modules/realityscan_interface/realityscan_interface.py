@@ -534,7 +534,7 @@ class RealityScanAlignment(RSModule):
             # and nothing looked wrong, while YawAccuracy/PitchAccuracy/
             # RollAccuracy were discarded on EVERY import (found 2026-08-16;
             # previously found, hand-patched and LOST again - see
-            # testing/PRIORS_DISTORTION_TEST_PLAN.md item 1). Checking after
+            # docs/history/PRIORS_DISTORTION_TEST_PLAN.md item 1). Checking after
             # the import cannot detect this, so it is checked before.
             flightlog_format.assert_format_installed(
                 flight_log_params_path, self.logger, install_dir=install_dir,

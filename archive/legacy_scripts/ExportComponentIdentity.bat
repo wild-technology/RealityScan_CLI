@@ -72,7 +72,7 @@ call :run -load "%scene_path%" || goto :fail
 
 :: A saved scene can carry a live image selection (flight-log import
 :: leaves its matched images selected, and selection-driven exports under
-:: -silent then silently export NOTHING - see FINDINGS.md). Clear it
+:: -silent then silently export NOTHING - see docs/log/FINDINGS-2026-Q3.md). Clear it
 :: before any export. Image selection is independent of the component
 :: selection used below.
 call :run -deselectAllImages || goto :fail

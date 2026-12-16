@@ -26,8 +26,8 @@ NON-DESTRUCTIVE: writes to <workspace>/ab_position_only/<zone>/. The
 orientation-ON results in aligned_components/ are left untouched, so the owner
 wakes to a genuine A/B rather than a replacement.
 
-DECISION RULE (stated before the run, per the working agreement)
----------------------------------------------------------------
+DECISION RULE (pre-registered before the run)
+---------------------------------------------
 For each zone, compare the maximal component's scale against the orientation-ON
 figure recorded in ORIENTATION_ON below:
   * zone_3 returns to 0.90-1.10  -> orientation priors under an unpinned Euler

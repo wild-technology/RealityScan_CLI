@@ -141,7 +141,7 @@ _STATUSES = (STATUS_IN_PROGRESS, STATUS_COMPLETE, STATUS_UNDONE)
 # whoever asked. It used to read as the NA167 decision itself, which every
 # record of any later dive would then have carried as its own (review
 # 2026-10-03).
-FINDING = 'FINDINGS.md 2026-10-02 [NA167 H2075]'
+FINDING = 'docs/log/FINDINGS.md 2026-10-02 [NA167 H2075]'
 SANCTION = ('relabelling is sanctioned only through ' + TOOL + ', by owner '
             'decision 2026-10-03 made for NA167 H2075 (remedy (A) of '
             + FINDING + ': export under the UTM twin, relabel to the real '
@@ -1791,7 +1791,7 @@ def relabel_directory(directory: Path, from_crs: str, to_crs: str, *,
         if known is not None and known != dst.epsg:
             raise RelabelError(
                 f"the flight log's zone tag says the dive is in {known}"
-                + (f', the coordinate system the export is labelled with: '
+                + (', the coordinate system the export is labelled with: '
                    'the labels are right and a relabel would move a correct '
                    'survey 10,000 km' if known == src.epsg else
                    f', neither {src.epsg} nor {dst.epsg}')

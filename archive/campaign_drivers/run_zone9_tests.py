@@ -3,14 +3,14 @@
 # The 2026-07-21 zone_9 CLAHE A/B harness (03c8593..6069d95) behind the
 # preprocessing default in modules/preprocess_images: seed paths on
 # M:\NA173_H2103a, every run through AlignImagesFromFolder.bat (archived
-# to archive/legacy_scripts/), scored by counting XMP sidecars. Its plan,
-# testing/TEST_PLAN.md, stays in testing/. It imports
+# to archive/legacy_scripts/), scored by counting XMP sidecars. Its plan
+# is docs/history/TEST_PLAN.md. It imports
 # testing.preprocess_variants (archived beside it), so it will not run
 # unmodified from here. Nothing but run_tests.bat called it.
 # Everything below this header is the file as it left testing/, byte for
 # byte. FINDINGS 2026-10-04 [HARNESS].
 #!/usr/bin/env python3
-"""Automated CLI test plan for the zone_9 dataset (see testing/TEST_PLAN.md).
+"""Automated CLI test plan for the zone_9 dataset (see docs/history/TEST_PLAN.md).
 
 Phases:
   0  preflight   - executable/dataset/GPU/flight-log checks, no RealityScan run
@@ -333,7 +333,7 @@ def phase_smoke(cli: RealityScanCLI, dataset_dir: str, work_dir: str,
             'FATAL: the workflow ran but results_<instance>.log recorded no '
             'finished processes. RealityScan\'s process trigger (appProcessExecCmd '
             '-> ErrorWriter.bat) is not firing, so error detection is dead. Fix '
-            'this before trusting any run - see HANDOFF.md checklist item 2 '
+            'this before trusting any run - see docs/history/HANDOFF-archive.md checklist item 2 '
             '(quoting in startRealityScan.bat is the usual suspect).')
     if not metrics['success']:
         raise SystemExit(f"Smoke test failed: {metrics['errors'] or 'see log'} "

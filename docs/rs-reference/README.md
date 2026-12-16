@@ -10,9 +10,10 @@ It fuses two sources that do not otherwise exist in one place:
    dictionaries shipped in the install tree (`flightlogs.xml`, `sensorsdb.xml`, `epsg.xml`,
    `calibration.xml`, `Settings\SimplifiedExport\*.xml`, …).
 2. **The empirical record of this repository** — two years of production use driving RealityScan
-   headless over ROV underwater photogrammetry at 8,000+ camera scale: `FINDINGS.md`,
-   `testing/NA167_SESSION_NOTES.md` (bugs B1–B11), the test plans in `testing/`, `docs/*.md`, and
-   the working code in `modules/realityscan_interface/`.
+   headless over ROV underwater photogrammetry at 8,000+ camera scale: the findings log in
+   `docs/log/`, `docs/history/NA167_SESSION_NOTES.md` (bugs B1–B11), the test plans and session
+   records in `docs/history/`, `docs/*.md`, and the working code in
+   `modules/realityscan_interface/`.
 
 **Where the two disagree, both are recorded.** The documented claim, the observed behavior, and
 how the observation was made are all stated, and the entry is tagged `[CONTRADICTED]`. Those
@@ -157,14 +158,14 @@ accordingly.
 |---|---|
 | Shipped Help (HTML) | `C:\Program Files\Epic Games\RealityScan_2.2\Help\en-US\**` (408 files) |
 | Install-tree schemas | `C:\Program Files\Epic Games\RealityScan_2.2\*.xml`, `…\Settings\SimplifiedExport\*.xml` |
-| Dated fact log | `FINDINGS.md` (repo root) |
-| Revised docs + numbered bugs B1–B11 | `testing/NA167_SESSION_NOTES.md` |
-| Test matrices | `testing/MERGE_TEST_PLAN.md`, `testing/ALIGN_MERGE_HARDENING_PLAN.md`, `testing/PRIORS_DISTORTION_TEST_PLAN.md`, `testing/FINDINGS.md`, `testing/MERGE_STRATEGY_REPORT.md` |
-| Decision records | `docs/settings-evaluation-2026-07.md`, `docs/merge-growth-strategy-2026-07.md`, `docs/MERGE_REWORK_RECOMMENDATIONS.md`, `docs/WORKFLOW_WALKTHROUGH.md`, `docs/code-review-2026-07.md` |
-| Working code | `modules/realityscan_interface/realityscan_cli.py`, `modules/realityscan_interface/RS_CLI/Scripts/*.bat`, `RS_CLI/Metadata/*.xml`, `modules/camera_registry.py`, `modules/flight_logs.py`, `merge_zones.py`, `geoall.py`, `poses2flightlog.py` |
+| Dated fact log | `docs/log/FINDINGS.md` (from 2026-10-01), `docs/log/FINDINGS-2026-Q3.md` (earlier entries, frozen) |
+| Revised docs + numbered bugs B1–B11 | `docs/history/NA167_SESSION_NOTES.md` |
+| Test matrices | `docs/history/MERGE_TEST_PLAN.md`, `docs/history/ALIGN_MERGE_HARDENING_PLAN.md`, `docs/history/PRIORS_DISTORTION_TEST_PLAN.md`, `docs/history/TESTING_FINDINGS.md`, `docs/history/MERGE_STRATEGY_REPORT.md` |
+| Decision records | `docs/history/settings-evaluation-2026-07.md`, `docs/history/merge-growth-strategy-2026-07.md`, `docs/history/MERGE_REWORK_RECOMMENDATIONS.md`, `docs/WORKFLOW_WALKTHROUGH.md`, `docs/history/code-review-2026-07.md` |
+| Working code | `modules/realityscan_interface/realityscan_cli.py`, `modules/realityscan_interface/RS_CLI/Scripts/*.bat`, `RS_CLI/Metadata/*.xml`, `modules/camera_registry.py`, `modules/flight_logs.py`, `merge_zones.py`, `tools/geoall.py`, `tools/poses2flightlog.py` |
 | Checks as code (2026-10-02) | `modules/rs_preflight.py` (the preflight gate; `RS_CLI/Metadata/_gui_reference/manifest.xml`, `AppSettingsPins.xml`), `modules/export_oracle.py` (the `.rsInfo` echo against its preset), `modules/cesium_placement.py` (frame and hemisphere), `modules/flightlog_format.py` (install format files) |
-| Probe evidence (2026-10-02) | `testing/probe_export_frames.py` + `RS_CLI/Scripts/ProbeExportFrames.bat`; the NA167 session `<NA167>/_run/probe_export_frames_2026-10-02/probe_report.md` (40 exports), `_run/probe_type3_2026-10-02/`, `_run/ue_import_2026-10-02/ue_import_report.json` |
-| Current state and ranked open questions | `HANDOFF.md`, `CONTRIBUTING.md` |
+| Probe evidence (2026-10-02) | `tools/probe_export_frames.py` + `RS_CLI/Scripts/ProbeExportFrames.bat`; the NA167 session `<NA167>/_run/probe_export_frames_2026-10-02/probe_report.md` (40 exports), `_run/probe_type3_2026-10-02/`, `_run/ue_import_2026-10-02/ue_import_report.json` |
+| Current state and ranked open questions | `docs/log/HANDOFF.md`, `CONTRIBUTING.md` |
 
 ---
 

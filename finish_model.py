@@ -13,7 +13,7 @@ SAFETY PROPERTY - attach-only, scene never reset:
     NEVER calls startRealityScan.bat: that boot script's already-running
     branch issues ``-newScene -deleteAutosave``, which destroys the live
     scene. That is exactly the incident the ON2026 delivery had to dodge
-    (HANDOFF.md, 2026-08-07): the ON2026 mesh was reconstructed
+    (docs/history/HANDOFF-archive.md, 2026-08-07): the ON2026 mesh was reconstructed
     interactively over ~9 h in a GUI session, and every boot-path workflow
     would have reset it - ModelToFinal.bat attaches instead, and this
     driver preserves that property end to end.

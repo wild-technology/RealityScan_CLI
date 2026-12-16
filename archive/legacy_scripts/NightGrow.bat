@@ -1,10 +1,10 @@
-:: ARCHIVED 2026-10-03 - owner answer 2026-10-03 ("If orphaned code or
-:: AI one-off run/patch, remove."). Written by an AI agent for ONE
+:: ARCHIVED 2026-10-03 - owner answer 2026-10-03 (orphaned code and
+:: one-off run/patch scripts are removed). Written for ONE
 :: overnight campaign (ON2026 workbench seed growth, 2026-08-11/12,
 :: commits 0c99eef..3c26139); its only caller was
 :: testing/run_workbench_night.py, archived beside it in
 :: archive/campaign_drivers/. Nothing in main.py, the drivers, wildscan
-:: or the skills ever reached it. BROKEN since ef4a331 (2026-08-12):
+:: or the run tooling ever reached it. BROKEN since ef4a331 (2026-08-12):
 :: after :applyPins the dispatch routes only saveonly, census,
 :: censuslight and delete2nd (to :censuslight); seedpass, mergefinal,
 :: addorphans and deletesecond fall into an inline censuslight copy -

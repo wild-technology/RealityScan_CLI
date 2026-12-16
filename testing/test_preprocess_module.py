@@ -5,7 +5,7 @@ Runs the module over a small slice of a real dataset and checks the
 properties the pipeline depends on:
 
 - folder structure is mirrored and filenames are preserved exactly
-  (per-zone flight-log matching is by filename - see CONTRIBUTING.md);
+  (per-zone flight-log matching is by filename - see docs/ARCHITECTURE.md);
 - output is byte-identical to the canonical transform used by the A/B
   harness, so testing/ and the pipeline can never silently diverge;
 - a rerun skips already-processed images (interrupted runs resume);

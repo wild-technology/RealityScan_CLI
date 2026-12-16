@@ -1,7 +1,7 @@
 """merge_zones resume: reuse converged clusters, refuse anything else.
 
 A cross-zone merge costs hours per cluster. NA165/H2063 lost a 12 h run to a
-harness restart with three clusters already converged on disk, and merge_zones
+driver restart with three clusters already converged on disk, and merge_zones
 had no way to pick them up - a plain restart would have re-merged all 40
 inputs. These tests pin the four decisions that make resume safe rather than
 merely fast:

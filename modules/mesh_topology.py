@@ -2003,7 +2003,8 @@ _SAMPLE_LABELS = {
 
 
 def _ascii(text: str) -> str:
-    """The cp1252 console raises on what it cannot encode (CONTRIBUTING.md)."""
+    """The cp1252 console raises on what it cannot encode
+    (CONTRIBUTING.md, Environment)."""
     return text.encode('ascii', 'backslashreplace').decode('ascii')
 
 

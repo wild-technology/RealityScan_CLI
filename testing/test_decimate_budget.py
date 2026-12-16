@@ -21,7 +21,6 @@ Three things are pinned here.
    The new adaptive presets must stay at or under 4096.
 """
 
-import math
 import os
 import sys
 
@@ -198,8 +197,6 @@ def test_untextured_export_is_not_a_success():
     # unwrap failed silently (0x83000003, scene revision unchanged), the bake
     # then had nothing to write into, and the .mtl came out with no map_Kd. A
     # census that checks only geometry calls that finished.
-    from run_decimate import Rs
-
     class Info(FakeRs):
         def __init__(self, textured, textures):
             super().__init__({'m': 417_326}, 'm')

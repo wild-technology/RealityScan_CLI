@@ -2,7 +2,7 @@
 ' 2026-07-24 after review finding: the original composition produced a
 ' malformed command line and ErrorWriter never ran - the errors-marker
 ' system was inert for every run between the shim's introduction and
-' this fix; see FINDINGS.md).
+' this fix; see docs/log/FINDINGS-2026-Q3.md).
 '
 ' RealityScan's appProcessExecCmd hook fires for EVERY completed process
 ' (including internal heartbeats). Invoking "cmd /c ErrorWriter.bat"

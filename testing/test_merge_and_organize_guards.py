@@ -47,7 +47,7 @@ import pytest
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, REPO_ROOT)
 
-import organize_by_date  # noqa: E402
+from tools import organize_by_date  # noqa: E402
 
 QUIET = logging.getLogger('merge-test')
 QUIET.addHandler(logging.NullHandler())
@@ -241,7 +241,7 @@ def test_dry_run_moves_nothing(tmp_path):
 
 def test_no_hardcoded_per_user_path_remains():
     """hard rule 5: data lives on volumes with user-specific paths."""
-    source = open(os.path.join(REPO_ROOT, 'organize_by_date.py'),
+    source = open(os.path.join(REPO_ROOT, 'tools', 'organize_by_date.py'),
                   encoding='utf-8').read()
     assert not re.search(r"r?['\"][A-Z]:\\\\?[A-Za-z]", source), \
         'a hardcoded drive-letter default is back'
@@ -249,7 +249,7 @@ def test_no_hardcoded_per_user_path_remains():
 
 def test_organize_runs_unattended():
     proc = subprocess.run(
-        [sys.executable, os.path.join(REPO_ROOT, 'organize_by_date.py'),
+        [sys.executable, os.path.join(REPO_ROOT, 'tools', 'organize_by_date.py'),
          '--help'],
         capture_output=True, text=True, stdin=subprocess.DEVNULL,
         cwd=REPO_ROOT)

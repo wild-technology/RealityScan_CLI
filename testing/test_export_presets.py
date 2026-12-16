@@ -359,8 +359,8 @@ def test_the_fallback_unwrap_keeps_what_the_adaptive_unwrap_keeps():
                          ids=[f'{n}:{p.decode()}' for n, p in SIGN_OFFS])
 def test_every_deviation_says_the_owner_signed_it_off(name, phrase):
     """In the paragraph that states it, where an operator opening the file
-    reads first - the owner's sign-off of 2026-10-03, and not only in a chat
-    message. No file may still call one of them awaiting a sign-off."""
+    reads first - the owner's sign-off of 2026-10-03, and not only in a
+    conversation or e-mail. No file may still call one of them awaiting a sign-off."""
     header = b''.join(comments(name))
     at = header.find(phrase)
     assert at != -1, f'{name} no longer states {phrase!r}'

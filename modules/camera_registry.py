@@ -38,7 +38,7 @@ writes and harvests XMP by DEFAULT (ensure_calibration_sidecars below runs
 on every exit path of __align_zone unless RS_LEGACY_XMP_IDENTITY=0), and
 the in-session prior-group file (modules/prior_groups.py,
 RS_PRIOR_GROUPS_FILE) is applied alongside it. Which of the two RealityScan
-honours from the delegated CLI is open decision D1 - FINDINGS.md
+honours from the delegated CLI is open decision D1 - docs/log/FINDINGS-2026-Q3.md
 `[RECON] 2026-09-03`.
 
 Mount geometry (pitch offsets, lever arms) keys off family() below, not
@@ -324,7 +324,7 @@ def ensure_calibration_sidecars(image_root: str) -> tuple[int, int]:
     auto-import unreliable in the field - those families are env-gated
     below, and calibration priors travel via explicit CLI commands
     instead (-addImageWithCalibration / -setPriorCalibrationGroup;
-    FINDINGS.md 2026-08-08).
+    docs/log/FINDINGS-2026-Q3.md 2026-08-08).
 
     REQUIRED after any workflow that runs the identity-harvest loop:
     the harvest MOVES pose-bearing sidecars out of the image tree into

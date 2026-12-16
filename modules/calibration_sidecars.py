@@ -9,7 +9,7 @@ Write them into a separate directory and feed each file explicitly with
 `-addImageWithCalibration <imagePath> <xmpPath>` (RS 2.2 allcommands),
 the hard-coded-paths pattern the flight-log workflow uses. Grouping
 alone needs no files: -selectImage + -setPriorCalibrationGroup/
--setPriorLensGroup. See FINDINGS.md 2026-08-08.
+-setPriorLensGroup. See docs/log/FINDINGS-2026-Q3.md 2026-08-08.
 
 Writes calibration-ONLY XMPs (no pose entries - pose priors come from the
 flight log; exported pose sidecars auto-import as exact priors, bug B7)

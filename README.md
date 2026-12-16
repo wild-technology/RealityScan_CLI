@@ -161,18 +161,26 @@ py -3.13 publish_batch.py --workspace D:\dive --prefix "NA167 H2075"
 | `modules/export_oracle.py` | Verifies an export against the preset that produced it, from the `.rsInfo` sidecars RealityScan writes. `python -m modules.export_oracle <folder> --preset <xml> --crs epsg:NNNNN` |
 | `modules/hemisphere_relabel.py` | The one sanctioned edit of an export's georeferencing labels (owner decision 2026-10-03, NA167 remedy (A)): relabels an export made under one hemisphere's twin of a UTM zone to the other, verified by the export oracle, recorded in `hemisphere_relabel.json` for a byte-identical `--undo`. `python -m modules.hemisphere_relabel <folder> --from epsg:32753 --to epsg:32653 --reason TEXT` |
 | `modules/camera_registry.py` | Single source of truth for the four physical rig cameras (lens, calibration groups, XMP content, filename families) |
-| `geoall.py` | Standalone georeferencing (ROV nav CSV → RealityScan flight logs). The most up-to-date georeferencing implementation. |
-| `poses2flightlog.py` | Post-alignment: rewrite camera locations back to UTM from the computed poses (XMP sidecars), producing a refined flight log + per-image nav-error QC |
-| `decimator.py` | Copy a percentage of images to a new folder (dataset thinning) |
-| `timestamp_rename.py` | Rename `cam*_TIMESTAMP.jpg` → `TIMESTAMP_cam*.jpg` and validate JPEG integrity (was the misnamed `masking.py` — it never masked; renamed 2026-08-07) |
-| `organize_by_date.py` | Sort images into per-date subfolders (was `test.py`) |
+| `tools/geoall.py` | Standalone georeferencing (ROV nav CSV → RealityScan flight logs). The most up-to-date georeferencing implementation. |
+| `tools/poses2flightlog.py` | Post-alignment: rewrite camera locations back to UTM from the computed poses (XMP sidecars), producing a refined flight log + per-image nav-error QC |
+| `tools/decimator.py` | Copy a percentage of images to a new folder (dataset thinning; interactive only - it prompts for its inputs) |
+| `tools/timestamp_rename.py` | Rename `cam*_TIMESTAMP.jpg` → `TIMESTAMP_cam*.jpg` and validate JPEG integrity (was the misnamed `masking.py` — it never masked; renamed 2026-08-07) |
+| `tools/organize_by_date.py` | Sort images into per-date subfolders (was `test.py`) |
+| `tools/scale_oracle.py` | Metric-scale report for a components folder against its flight log: one row per component with the scale gate's verdict (`py -3.13 tools/scale_oracle.py <components_dir> <flight_log>`; the oracle itself is `modules/scale_oracle.py`) |
+| `tools/probe_export_frames.py` | Export-frame probe driver: runs a matrix of scratch export presets on one component through `ProbeExportFrames.bat` and reports what RealityScan actually wrote (coordinate type, offset, number format, layers). Evidence-gathering only; never touches a deliverable preset |
 | `module_base/` | Framework: `RSModule` base class, `Parameter`, `SettingsStore` |
 | `modules/realityscan_interface/` | Everything that talks to RealityScan — see below |
 | `modules/extract_images/`, `modules/georeference/`, `modules/preprocess_images/`, `modules/image_batcher/` | Pipeline modules used by `main.py` |
-| `archive/colmap/` | Retired COLMAP scripts (reference only) |
+| `archive/` | Retired code kept as citation targets, never wired back in: `colmap/` (COLMAP scripts), `campaign_drivers/` (one-off campaign and probe drivers), `legacy_scripts/` (retired workflow `.bat` scripts); `archive/README.md` indexes them and describes `colmap/`, the other two folders have their own README |
 | `flightlogs.xml`, `calibration.xml` | Custom RealityScan import/export FORMATS. These are **merged into the RealityScan install directory** by `modules/flightlog_format.py` — RealityScan resolves format GUIDs against its own copies and reverts them on update. A missing format does not error, it silently drops columns. An older layout of one of the repo's own formats is replaced in place; a stock RealityScan format never is. A hand-merge made before the first repair cannot be told from stock: vouch for it once with `python -m modules.flightlog_format --install --replace GUID` (recorded in `<install file>.vouched`). `--install-dir DIR` names a non-standard install; `repair=False` on `assert_format_installed` / `assert_calibration_format_installed` checks without touching the install and names the repair command. The module is also the one reader of params XML content, `read_entries()`: a duplicate key, an entry without a key or a value, a non-`<entry>` child or a nested entry is a `ParamsXmlError`, never a silently shorter dict |
 | `archive/sensorsdb.xml` | RealityScan reference data (moved out of the repo root 2026-10-02; nothing in the pipeline reads it) |
-| `docs/code-review-2026-07.md` | What the first-machine validation changed and why (read before trusting older assumptions about the CLI layer) |
+| `docs/` | Living design and operations documents (`ARCHITECTURE.md`, `CONVENTIONS.md`, `AGENT_OPERATIONS.md`, `FLIGHTLOG_ARCHITECTURE.md`, `WORKFLOW_WALKTHROUGH.md`, the working queues `PRODUCT_READINESS.md` and `VERIFICATION_BACKLOG.md`) and `rs-reference/`, the RealityScan documentation of record; `docs/README.md` indexes them |
+| `docs/log/` | The running logs: `HANDOFF.md` (current state and next steps) and `FINDINGS.md` (every established fact, dated, with how it was found); entries before 2026-10-01 are frozen in `FINDINGS-2026-Q3.md` |
+| `docs/history/` | Dated and frozen records: reviews, audits, run records, the historical test plans, the NA167 session notes, earlier handoff sections. `docs/history/code-review-2026-07.md` explains what the first-machine validation changed and why (read before trusting older assumptions about the CLI layer) |
+| `testing/` | The test suite (`py -3.13 -m pytest testing -q`) |
+| `CONTRIBUTING.md` | Hard rules, environment, lint standard, test baseline and where everything lives - read before changing code |
+| `pyproject.toml` | Lint configuration (`py -3.13 -m ruff check --no-cache .`) |
+| `requirements.txt`, `LICENSE` | Python dependencies; licence |
 
 ### Preprocessing default
 
@@ -188,12 +196,12 @@ off by default.
 
 ### Known duplication
 
-`geoall.py` (standalone) and `modules/georeference/georeference_images.py`
+`tools/geoall.py` (standalone) and `modules/georeference/georeference_images.py`
 (pipeline module) implement the same georeferencing workflow. The standalone
 is the newer, faster implementation (multiprocessing + binary-search
 timestamp matching); the module is the version wired into `main.py`. Prefer
-`geoall.py` for standalone runs. When the module needs improvements, port
-them from `geoall.py` rather than diverging further.
+`tools/geoall.py` for standalone runs. When the module needs improvements, port
+them from `tools/geoall.py` rather than diverging further.
 
 ## Persisted settings (`rs_settings.json`)
 
@@ -466,12 +474,13 @@ git history — see `git log`):
 
 ## Typical workflows
 
-**Driven by the automation session** — the operating model going forward (plan and
-phases: `docs/AGENT_NATIVE_ROADMAP.md`). Open the automation session in this repo, then:
-`/charter` (intake Q&A that writes and validates `RUN_CHARTER.json`; the
-owner signs off before any write), `/drive-run` (the charter/plan/run/verify
-protocol for a dataset), `/status` (read-only: the verify oracle plus
-`RUN_STATE.json`), `/handoff` (session end: FINDINGS flush, HANDOFF refresh).
+**Driving a run against a dataset** — the charter/plan/run/verify protocol
+in `docs/AGENT_OPERATIONS.md` (summary and hard rules: `CONTRIBUTING.md`).
+Write and validate the run charter (`python -m modules.run_charter --init`,
+then `--validate`; the owner signs off before any write), prove the plan
+headless (`python -m wildscan.plan --charter <charter> --validate`), and
+read the state of a run from disk (`python -m modules.verify --workspace
+<ws> --json`).
 
 **WildScan** — the interactive console over the whole pipeline (Wild
 Technology branding, cross-platform; RealityScan stages run on Windows,
@@ -541,7 +550,7 @@ catches a wrong zone, and the record says why THIS dive was relabelled.
 For NA167:
 
 ```
-py -3.13 modules/export_deliverables.py --project <NA167 smoothed .rsproj> --exports <empty dir> --names <list> --relabel-to epsg:32653 --flight-log C:/Users/jonat/Desktop/NA167_H2075_9-11-26/raw/nav/flight_log_53N.txt --relabel-reason "owner decision 2026-10-03, remedy (A), FINDINGS 2026-10-03 [NA167 H2075]" --keep-project --mesh-suffix Smoothed_Textured
+py -3.13 modules/export_deliverables.py --project <NA167 smoothed .rsproj> --exports <empty dir> --names <list> --relabel-to epsg:32653 --flight-log <dive>/raw/nav/flight_log_53N.txt --relabel-reason "owner decision 2026-10-03, remedy (A), FINDINGS 2026-10-03 [NA167 H2075]" --keep-project --mesh-suffix Smoothed_Textured
 ```
 
 `--keep-project` (`RS_EXPORT_KEEP_PROJECT=1` for a hand run) skips the
@@ -669,7 +678,7 @@ AlignZone.bat "D:\zones\zone_01" "D:\dive\aligned_components\zone_01" "D:\zones\
 Standalone georeferencing:
 
 ```
-py -3.13 geoall.py
+py -3.13 tools/geoall.py
 ```
 
 All prompts default to your previous answers (see `rs_settings.json`).
@@ -678,7 +687,7 @@ visible; alignment settings always come from
 `modules/realityscan_interface/RS_CLI/Metadata/AlignmentParams.xml`,
 never instance defaults. Design
 rationale for the settings and the merge strategy:
-`docs/settings-evaluation-2026-07.md`. The owner's policy for every
+`docs/history/settings-evaluation-2026-07.md`. The owner's policy for every
 accuracy RealityScan is given (2026-10-03, accepting the port of
 AlignZone's all-keys loop): "We always want to err on the side of
 conservative for accuracies with RealityScan" - every align applies the

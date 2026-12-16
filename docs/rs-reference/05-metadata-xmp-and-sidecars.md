@@ -623,7 +623,7 @@ zero against noise-dominated nav data (0.5 observed on zone_9), so `--allow-scal
 diagnostics-only flag. [VERIFIED: poses2flightlog.py, zone_9]
 
 ```bat
-py -3 C:\Users\jonat\Desktop\CoyoteThings\RealityScan_CLI\poses2flightlog.py ^
+py -3 tools\poses2flightlog.py ^
    --images-dir "F:\na156_h2024\batched_images_by_zone\zone_1\cinema" ^
    --flight-log "F:\na156_h2024\batched_images_by_zone\zone_1\flight_log_4Q_UTM.txt" ^
    --position-accuracy 1.0 --registered-only
@@ -662,7 +662,7 @@ operationally there are two families with different plumbing:
 
 `sfmEnableCameraPrior` **is** the GUI's "use camera priors for georeferencing": pose priors
 participate *inside* the bundle adjustment and georeference the resulting components.
-It stays `true` in every production align here. [VERIFIED: docs/settings-evaluation-2026-07 §4/§5]
+It stays `true` in every production align here. [VERIFIED: docs/history/settings-evaluation-2026-07 §4/§5]
 
 ### 6.2 Absolute pose modes
 
@@ -844,7 +844,7 @@ For the rig this repo drives, **neither setting is correct**:
   `Model="E2-F6"`, matching exposure data, **no focal length tag and no lens tag**,
   4244×2827, Lightroom-rendered from a full-frame sensor. RealityScan cannot tell the
   cameras apart from EXIF at all.
-  [VERIFIED-by-inspection: docs/settings-evaluation-2026-07 §1, 2026-07-23]
+  [VERIFIED-by-inspection: docs/history/settings-evaluation-2026-07 §1, 2026-07-23]
 - Enabled, `appGroupCalibrationByExif=true` would collapse two cameras with different
   lenses (fisheye 14 mm and rectilinear 17 mm) into **one** calibration group.
 - Left `false`, images calibrate without any grouping — every camera self-calibrates
@@ -853,7 +853,7 @@ For the rig this repo drives, **neither setting is correct**:
 **Per-image XMP calibration sidecars are therefore the only mechanism that can separate
 EXIF-identical cameras. One group per PHYSICAL camera, never per lens type** — Port and
 Starboard share a lens *spec* but are different units with different real intrinsics.
-[VERIFIED: docs/settings-evaluation-2026-07 §1–§2]
+[VERIFIED: docs/history/settings-evaluation-2026-07 §1–§2]
 
 ### 7.3 The rig table this repo encodes
 
@@ -923,7 +923,7 @@ itself untested. [VERIFIED-as-observation: FINDINGS 2026-07-26] [UNDOCUMENTED]
     came back `xcr:DistortionModel="division"` — identical to the 2,492 port records —
     despite the cinema sidecars declaring `brown3`.
     [VERIFIED: FINDINGS 2026-07-26, aggregated over 5,050 harvest records; test cell PD-2]
-  [CONTRADICTED: docs/settings-evaluation-2026-07 §3 asserted "per-image XMP overrides the
+  [CONTRADICTED: docs/history/settings-evaluation-2026-07 §3 asserted "per-image XMP overrides the
   global key" / observed: the global key owns the model, in both directions]
 
 **Scope caveat that must travel with this finding.** What was declared per image in both
@@ -1010,7 +1010,7 @@ Two measured results say the sidecars are not inert:
 1. **Fragmentation.** A fresh end-to-end run with calibration sidecars gave zone_1
    **3 components at 4,405/4,540 (97.0 %)** against the pre-sidecar production run's
    **9 components at 4,392 (96.7 %)** on the same imagery and the same box.
-   [VERIFIED: FINDINGS 2026-07-24; docs/FRESH_RUN_2026-07-24.md]
+   [VERIFIED: FINDINGS 2026-07-24; docs/history/FRESH_RUN_2026-07-24.md]
 2. **Sidecar loss is treated as a defect.** When the identity harvest stripped 796 of
    4,540 sidecars (§9.6), the pipeline gained a repair function rather than shrugging.
 
@@ -1110,9 +1110,9 @@ That was **wrong** and is superseded. Four consistent datapoints establish:
 context. [SUPERSEDED: the session-based hypothesis] [VERIFIED: FINDINGS 2026-07-23,
 NA167 B10 final form]
 
-Note the in-repo tension: `testing/NA167_SESSION_NOTES.md` §1 still describes
+Note the in-repo tension: `docs/history/NA167_SESSION_NOTES.md` §1 still describes
 `-exportXMPForSelectedComponent` as writing `<stem>.xmp`, while the same file's **B10**
-entry and `FINDINGS.md` record ordinals. The B10/FINDINGS reading is the current one and
+entry and `docs/log/FINDINGS-2026-Q3.md` record ordinals. The B10/FINDINGS reading is the current one and
 the workflows are built on it. [CONTRADICTED-in-repo: NA167_SESSION_NOTES §1 vs B10]
 
 This is why per-component membership is derived by **successive difference**: each lap
@@ -1451,7 +1451,7 @@ against priors *promoted* to the correct `<stem>.xmp` naming. Adding the priors 
 `cammid` + `camupper` + `camlower` into one group at "12 mm fisheye", when `camlower` is
 in fact a **rectilinear 17 mm** camera. Wrong focal, wrong model, wrong grouping — a
 confidently-asserted lie is worse than silence.
-[VERIFIED: docs/settings-evaluation-2026-07 §2]
+[VERIFIED: docs/history/settings-evaluation-2026-07 §2]
 [SUPERSEDED-in-scope: the corrected per-camera values reverse the calculus; validate per
 rig before trusting either direction]
 
@@ -1537,7 +1537,7 @@ ASCII. A scan of one encoding only will miss half the table.
 
 For this rig, step 1–3 all fail: the WCA JPGs carry `Make`/`Model` and exposure data but
 **no focal length and no lens tag**, and the model string does not match any DB entry.
-[VERIFIED-by-inspection: docs/settings-evaluation-2026-07 §1]
+[VERIFIED-by-inspection: docs/history/settings-evaluation-2026-07 §1]
 
 ### 12.3 GPS EXIF
 
@@ -1561,7 +1561,7 @@ control points, or directly to the camera using the camera priors, flight logs, 
 files". To use **EXIF GPS** as camera priors you must "enable the camera priors for
 georeferencing in the alignment settings … for the EXIF data to be used".
 [OFFICIAL: tutorials/georeferencing] That setting is `sfmEnableCameraPrior=true`.
-[VERIFIED: docs/settings-evaluation-2026-07 §4/§5]
+[VERIFIED: docs/history/settings-evaluation-2026-07 §4/§5]
 
 **On export, "Replace GPS Exif with optimized values" (`xmpExGps`) writes the
 alignment-computed coordinates instead of the EXIF ones.** [OFFICIAL: tools/xmpalign]
@@ -1651,7 +1651,7 @@ machine**:
 they are not installed, and their `model` strings cannot match this rig's EXIF
 (`Make="Z CAM"`, `Model="E2-F6"`) anyway. The database also **cannot distinguish two
 cameras with identical EXIF**, which is the rig's actual problem.
-[VERIFIED-by-inspection: docs/settings-evaluation-2026-07 §1]
+[VERIFIED-by-inspection: docs/history/settings-evaluation-2026-07 §1]
 
 Note the same install-tree/ProgramData duality applies to `flightlogs.xml`, which **was**
 hand-edited in Program Files to add a 13-column format; that edit must be re-checked after
@@ -1848,7 +1848,7 @@ string — the caret is passed through to Python verbatim and yields
 `SyntaxError: invalid syntax`. Verified by execution, 2026-08-04.
 
 ```bat
-py -3 -c "import sys; sys.path.insert(0, r'C:\Users\jonat\Desktop\CoyoteThings\RealityScan_CLI'); from modules import camera_registry as cr; print(cr.ensure_calibration_sidecars(r'F:\na156_h2024\batched_images_by_zone\zone_1'))"
+py -3 -c "import sys; sys.path.insert(0, r'<repo>'); from modules import camera_registry as cr; print(cr.ensure_calibration_sidecars(r'F:\na156_h2024\batched_images_by_zone\zone_1'))"
 ```
 
 Prints `(created, unknown_camera_skipped)`. Idempotent: images that already have a sidecar
@@ -1911,7 +1911,7 @@ remain". [VERIFIED: FINDINGS 2026-07-23/24]
 Again one physical line (see §16.1):
 
 ```bat
-py -3 -c "import sys; sys.path.insert(0, r'C:\Users\jonat\Desktop\CoyoteThings\RealityScan_CLI'); from modules import camera_registry as cr; root=r'F:\na156_h2024\batched_images_by_zone\zone_1'; print('pose_count, restored, removed =', cr.sanitize_and_census(root)); print('created, unknown =', cr.ensure_calibration_sidecars(root))"
+py -3 -c "import sys; sys.path.insert(0, r'<repo>'); from modules import camera_registry as cr; root=r'F:\na156_h2024\batched_images_by_zone\zone_1'; print('pose_count, restored, removed =', cr.sanitize_and_census(root)); print('created, unknown =', cr.ensure_calibration_sidecars(root))"
 ```
 
 `sanitize_and_census` returns the registration census **and** destroys the evidence in the

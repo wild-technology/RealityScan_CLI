@@ -26,12 +26,12 @@ are named here and cross-referenced there.
 Build under discussion: `RealityScan.exe` FileVersion `2.2.0.119430.RS`, installed at
 `C:\Program Files\Epic Games\RealityScan_2.2\`.
 
-**Citation note.** `testing/NA167_SESSION_NOTES.md` numbers its bug findings twice over:
+**Citation note.** `docs/history/NA167_SESSION_NOTES.md` numbers its bug findings twice over:
 there are two entries labelled **B10** (one INT — LF-only `.bat` files break `call :label`;
 one RS — ordinal XMP sidecars from an imported-component scene) and two labelled **B11**
 (one INT — `-setMinComponentSize` deprecation warning + in-place import timing; one RS —
 the feature-source trio is CLI-accessible). Citations below say which one is meant when it
-is not obvious from context. [VERIFIED-by-inspection: `testing/NA167_SESSION_NOTES.md`
+is not obvious from context. [VERIFIED-by-inspection: `docs/history/NA167_SESSION_NOTES.md`
 §2, read 2026-08-04]
 
 ---
@@ -117,7 +117,7 @@ complete; none is [VERIFIED]. [OFFICIAL: appbasics/allcommands]
 - **It runs feature detection itself** when features are not already cached. The
   RealityScan log of a bare `-align` shows `Detected N features in image '<file>'` lines
   for every input, then a matching phase, then reconstruction
-  [VERIFIED-by-inspection: `testing/results/z14_forensic_rslog.txt`, a 1,476-image align
+  [VERIFIED-by-inspection: `docs/history/results/z14_forensic_rslog.txt`, a 1,476-image align
   captured end to end]. `-detectFeatures` exists to do only that step and cache the
   result [OFFICIAL: appbasics/allcommands]; the repo has never used it
   [VERIFIED-by-inspection: no `-detectFeatures` in `RS_CLI/Scripts/*.bat`].
@@ -138,8 +138,9 @@ complete; none is [VERIFIED]. [OFFICIAL: appbasics/allcommands]
   `realityscan` / `shutdown_timeout`.
   [VERIFIED-by-inspection: `RS_CLI/Scripts/startRealityScan.bat`,
   `modules/realityscan_interface/realityscan_cli.py` lines 189–297, read 2026-08-04]
-  [CONTRADICTED-internally: CONTRIBUTING.md hard rule 3 still says the shutdown bound is 300 s;
-  the code says 900 s. The code is the artifact that runs.]
+  [CONTRADICTED-internally, since resolved: CONTRIBUTING.md hard rule 3 once said the shutdown
+  bound was 300 s; the code says 900 s and the rule now defers to it. The code is the artifact
+  that runs.]
 
 ### 1.3 align vs align/update semantics when components already exist
 
@@ -250,7 +251,7 @@ SECONDS, not milliseconds** ("during a defined period of time (timeout in second
 [OFFICIAL: appbasics/allcommands, tutorials/commandline_5]. `startRealityScan.bat` passes
 `600` [VERIFIED-by-inspection], and the value `600` is echoed back in the app log line
 `Executing command 'writeProgress' with parameters '…\progress_RS1.txt 600'`
-[VERIFIED-by-inspection: `testing/results/z14_forensic_rslog.txt` line 8].
+[VERIFIED-by-inspection: `docs/history/results/z14_forensic_rslog.txt` line 8].
 
 The file has **five** whitespace-separated columns [OFFICIAL: tutorials/commandline_5]:
 
@@ -441,13 +442,13 @@ what every production align has run with since 2026-07-25.
 | Key | Type | Default | Allowed | Repo | Meaning / measured effect |
 |---|---|---|---|---|---|
 | `sfmFeatureDetectionQuality` | enum | `High` | `High` `Normal` | `RealityScan.FeatureDetector.RSa1` | "Choose the quality level for detecting features in images. Setting it to High improves feature detection, resulting in a more precise alignment process, but increases processing time and RAM usage." [OFFICIAL: appbasics/alignsettings]. See the contradiction in §3.7. |
-| `sfmMaxFeaturesPerMpx` | int | `10000` | any positive int | `0x36b0` (14000) | "Set the maximum number of features per megapixel … Using more features may slow processing but can result in less components." [OFFICIAL] Raised for low-texture seabed [VERIFIED-as-decision: docs/settings-evaluation-2026-07 §4]. |
-| `sfmMaxFeaturesPerImage` | int | `40000` | any positive int | `0x61a8` (25000) since 2026-08-16 (commit `173a516`; `0xc350` = 50000 before) | Same idea, per image. The default is directly observable: an align run **without** the settings replay logged `Detected 40000 features in image '…'` for every one of 1,476 inputs [VERIFIED-by-inspection: `testing/results/z14_forensic_rslog.txt`]. |
+| `sfmMaxFeaturesPerMpx` | int | `10000` | any positive int | `0x36b0` (14000) | "Set the maximum number of features per megapixel … Using more features may slow processing but can result in less components." [OFFICIAL] Raised for low-texture seabed [VERIFIED-as-decision: docs/history/settings-evaluation-2026-07 §4]. |
+| `sfmMaxFeaturesPerImage` | int | `40000` | any positive int | `0x61a8` (25000) since 2026-08-16 (commit `173a516`; `0xc350` = 50000 before) | Same idea, per image. The default is directly observable: an align run **without** the settings replay logged `Detected 40000 features in image '…'` for every one of 1,476 inputs [VERIFIED-by-inspection: `docs/history/results/z14_forensic_rslog.txt`]. |
 | `sfmImagesOverlap` | enum | `Medium` | `Low` `Medium` `High` | `Medium` | See §3.6 — the direction of this control is genuinely unsettled. |
 | `sfmImageDownscaleFactor` | int | `1` | `1`,`2`,`4`,… | `1` | "A multiplier by which the size of an image is reduced before feature detection. In order to get the best precision, use full image resolution (downscale factor 1)." [OFFICIAL] Never varied here [OPEN]. |
 | `sfmMaxFeatureReprojectionError` | float | `2.0` | Epic: ≤ `3` px | `1.29999995` | "Internal precision level used during alignment. We recommend you to set it maximum to 3px." [OFFICIAL] Never A/B'd here. |
 | `sfmPreselectorFeatures` | int | `10000` | any positive int | `0x4e20` (20000) | "This is the number of features that will be used in alignment from the detected ones. Optimally, set it to 1/4-1/2 of the detected features." [OFFICIAL] 20000 is 40 % of 50000 — above Epic's band. |
-| `sfmDetectorSensitivity` | enum | `Medium` | `Low` `Medium` `High` `Ultra` | `Ultra` | "Higher sensitivity, like Ultra, allows detection of more features, even in areas with weak texture, but may also include less reliable points caused by image noise." [OFFICIAL] In force for all production aligns (weak underwater texture); the CLAHE A/B was validated at this setting [VERIFIED-as-in-use: docs/settings-evaluation-2026-07 §4]. A staff caution exists that Ultra manufactures noise points on turbid imagery [OFFICIAL-adjacent, second-hand, unverified here]. **No Ultra-vs-High A/B has ever been run on this rig** [OPEN]. |
+| `sfmDetectorSensitivity` | enum | `Medium` | `Low` `Medium` `High` `Ultra` | `Ultra` | "Higher sensitivity, like Ultra, allows detection of more features, even in areas with weak texture, but may also include less reliable points caused by image noise." [OFFICIAL] In force for all production aligns (weak underwater texture); the CLAHE A/B was validated at this setting [VERIFIED-as-in-use: docs/history/settings-evaluation-2026-07 §4]. A staff caution exists that Ultra manufactures noise points on turbid imagery [OFFICIAL-adjacent, second-hand, unverified here]. **No Ultra-vs-High A/B has ever been run on this rig** [OPEN]. |
 | `sfmBackgroundDetectFeatures` | bool | — | `true` `false` | `false` | "Choose whether you want the system to automatically detect feature points in the background with a low priority of the processor." [OFFICIAL: appbasics/alignsettings prose] — the key name itself is [UNDOCUMENTED: present in `AlignmentParams.xml` and in the 2.2 binary; absent from the Help key table]. Pinned `false`: background detection competes with the foreground align for CPU and there is no interactive session to benefit. |
 | `sfmBackgroundDetectThreadPriority` | enum | — | `Low` `Normal` | `Low` | "Priority of the background detection. You have the possibility to choose from low and normal." [OFFICIAL: prose] Key name [UNDOCUMENTED]. Inert while `sfmBackgroundDetectFeatures=false` [INFERRED]. |
 | `sfmGPUAcceleration` | bool | — | `true` `false` | `true` | "Enable GPU usage to speed up the alignment process." [OFFICIAL: appbasics/alignsettings prose, "GPU acceleration" under Advanced] Key name [UNDOCUMENTED: `AlignmentParams.xml` + binary string sweep]. It is a **single on/off switch, not a device selector** [INFERRED from the bool type and the absence of any device-list key in the binary]; per-instance GPU selection is done by exporting `CUDA_VISIBLE_DEVICES` before boot, never by this key [VERIFIED-by-inspection: `startRealityScan.bat`, `RS_GPU_DEVICES` branch]. |
@@ -459,7 +460,7 @@ strongly they influence the alignment." [OFFICIAL: appbasics/alignsettings]
 
 | Key | Type | Default | Repo | Applied in production? | Meaning |
 |---|---|---|---|---|---|
-| `sfmEnableCameraPrior` | bool | `true` | `true` | **yes** | GUI "Use camera priors for georeferencing". "When set to Yes, prior positions for the images are used in the alignment process **and** for georeferencing the scene." [OFFICIAL] Pose priors participate inside the bundle adjustment and make the resulting components georeferenced [VERIFIED: docs/settings-evaluation-2026-07 §4–§5]. Kept ON always. |
+| `sfmEnableCameraPrior` | bool | `true` | `true` | **yes** | GUI "Use camera priors for georeferencing". "When set to Yes, prior positions for the images are used in the alignment process **and** for georeferencing the scene." [OFFICIAL] Pose priors participate inside the bundle adjustment and make the resulting components georeferenced [VERIFIED: docs/history/settings-evaluation-2026-07 §4–§5]. Kept ON always. |
 | `sfmCameraPriorAccuracyX` | float | `10.0` | `s235l=10.0` (was 5.0 until 2026-10-03) | **yes since 2026-10-03** in every align script (AlignZone since 2026-08-15); filtered out before, sec. 2.6; slot [INFERRED] | "Specify the accuracy of the cameras' prior positions. It defines the range, in which the calculated positions are going to be considered as equal to the prior values." [OFFICIAL] |
 | `sfmCameraPriorAccuracyY` | float | `10.0` | `s236l=10.0` (was 5.0) | **yes**, as above | as above |
 | `sfmCameraPriorAccuracyZ` | float | `20.0` | `s237l=20.0` (was 0.5) | **yes**, as above | as above |
@@ -601,7 +602,7 @@ a bigger overlap makes RealityScan faster (fewer candidate pairs need checking).
 **This repo's operative reading** is the opposite direction: the setting controls "breadth
 of the candidate-pair search", and `Low` → `Medium` was adopted precisely to *widen* the
 search for loop closures on 2–3 s frame spacing with interleaved cameras and track revisits
-[VERIFIED-as-decision: docs/settings-evaluation-2026-07 §4, 2026-07-23; comment preserved
+[VERIFIED-as-decision: docs/history/settings-evaluation-2026-07 §4, 2026-07-23; comment preserved
 verbatim in `AlignmentParams.xml`]. The same reading is used to reject `High` as a merge
 ladder rung: "it only widens candidate-pair search, so it can help only where components
 share content the matcher skipped" [VERIFIED-as-reasoning: FINDINGS 2026-07-27].
@@ -651,7 +652,7 @@ toggle the GUI dropdown, re-export the Alignment Settings panel, read the value.
 - Governing rule established later and independently: **fusion is content-driven.**
   Content overlap ⇒ fusable by either mechanism, with or without scene georeferencing
   constraints; zero content overlap ⇒ silent no-fuse regardless of flags
-  [VERIFIED: probe D7, `testing/probe_d7.py`, 2026-07-24]. D1–D3 are consistent with that
+  [VERIFIED: probe D7, `archive/campaign_drivers/probe_d7.py`, 2026-07-24]. D1–D3 are consistent with that
   rule rather than contradictory — those pairs never saw the same seafloor.
 - `sfmEnableCameraPrior` and `sfmMergeGeoreferencedComponents` are different scopes and
   compose: (a) is per-camera during alignment and makes components georeferenced; (b) is
@@ -678,7 +679,7 @@ Division model first, and later change it to Brown and click Align Images (F6) t
 data." [OFFICIAL: appbasics/settings_distortion_models]
 
 **The key is global and all-or-nothing.**
-[CONTRADICTED: `docs/settings-evaluation-2026-07 §3` asserted that a per-image XMP
+[CONTRADICTED: `docs/history/settings-evaluation-2026-07 §3` asserted that a per-image XMP
 `Camera:DistortionModel` overrides the global key, and Epic documents per-image lens
 priors including a per-image Model (`inpDistortionModel`, appbasics/camerasettings_priors)
 / observed: the Cinema sidecars declared `brown3`, yet **all 2,558** Cinema pose XMPs came
@@ -953,7 +954,7 @@ A string sweep of `RealityScan.exe` returns `inp*` and `alig*` identifiers that 
 `-editInputSelection` table does not list. They are grouped below by what their names
 imply. **Nothing here has been executed**; the only established facts are that the strings
 exist in the 2.2 binary and that the Help does not mention them.
-[UNDOCUMENTED: binary string sweep, `scratchpad/exe_keys_u16*.txt`, 2026-08-04]
+[UNDOCUMENTED: binary string sweep, `exe_keys_u16*.txt` (a temporary directory), 2026-08-04]
 [INFERRED: the reading of each name.]
 
 | Family | Strings | Why it matters for alignment |
@@ -1060,7 +1061,7 @@ save [VERIFIED: FINDINGS 2026-07-24; `GrowZone.bat` `:save_quit`].
 | **Pose priors** — per-image position, optionally orientation, with accuracies | flight log imported by `-importFlightLog <log> <FlightLogParams.xml>` | `sfmEnableCameraPrior=true` | per camera, inside the bundle adjustment; also georeferences the result |
 | **Calibration priors** — calibration/lens group, focal, distortion model hint, coefficients | `<stem>.xmp` sidecars beside the images, auto-imported on add | none — read directly | per image |
 
-[VERIFIED: docs/settings-evaluation-2026-07 §2 and §5]
+[VERIFIED: docs/history/settings-evaluation-2026-07 §2 and §5]
 
 Flight-log formats, CRS derivation and the `ifKGrp` / `ifKmode` unknowns are the
 georeferencing document's subject. Two facts from there are load-bearing here:
@@ -1117,7 +1118,7 @@ prior settings', the values set in the Alignment settings will be used."]
 ### 6.3 The decisive isolation: tight position priors fragment and mis-scale
 
 665-image bow component, known-good (scale 1.009), calibration sidecars regenerated before
-every cell, position-only logs, scale measured by `testing/scale_oracle.py`:
+every cell, position-only logs, scale measured by `modules/scale_oracle.py`:
 
 | Cell | Registered | Components | Scale (maximal) |
 |---|---:|---:|---:|
@@ -1152,7 +1153,7 @@ not proven optimal. Each cell is a ~70 min zone_1 re-align.]
 
 [VERIFIED: PRIORS_DISTORTION_TEST_PLAN cells; HANDOFF 2026-07-27; raw results at
 `F:/na156_h2024/ab_position_only/ab_results.json`; driver
-`testing/ab_orientation_priors.py`]
+`archive/campaign_drivers/ab_orientation_priors.py`]
 
 **Dose-response is the pattern: 5° fragments, 15° gains, absent can be catastrophic.**
 
@@ -1255,7 +1256,7 @@ every A/B driver now calls before each align. [VERIFIED: FINDINGS 2026-07-25]
 | H2024 v2 (5 zones) | 9,835 | 8,781 | — | 14 | — |
 | smoke `mini_a` / `mini_b` | 120 / 120 | 118 / 62 | 98 % / 52 % | 1 / 2 | ~2 min each |
 
-[VERIFIED: FINDINGS, MERGE_TEST_PLAN, docs/FRESH_RUN_2026-07-24.md, HANDOFF, 2026-07-21 …
+[VERIFIED: FINDINGS, MERGE_TEST_PLAN, docs/history/FRESH_RUN_2026-07-24.md, HANDOFF, 2026-07-21 …
 2026-07-28]
 
 ### 7.2 Registration is independent of how images were added
@@ -1363,7 +1364,7 @@ Processing failed: Unexpected program state.
   [\0x13011\0x13010\0x10001\0x4999\0x10001]
 ```
 
-[VERIFIED: `testing/results/z14_forensic_rslog.txt`; NA167 #17/#18/#27 / B8, 2026-07-23/24]
+[VERIFIED: `docs/history/results/z14_forensic_rslog.txt`; NA167 #17/#18/#27 / B8, 2026-07-23/24]
 
 **Data exonerated**: full-pixel decode of all 1,476 frames, zero MD5 duplicates, zero
 near-black or featureless frames (Laplacian), clean nav, normal motion profile, bracketed
@@ -1831,7 +1832,7 @@ This is the most important quality lesson in the repository.
 
 [VERIFIED: FINDINGS 2026-07-25, 2026-07-26; HANDOFF 2026-07-27]
 
-The mitigation is `testing/scale_oracle.py` — median solved-vs-nav pairwise-distance ratio
+The mitigation is `modules/scale_oracle.py` — median solved-vs-nav pairwise-distance ratio
 per component, invariant to translation and rotation, validated against a known-good **and**
 a known-bad case before use [VERIFIED: FINDINGS 2026-07-25]. Acceptance band in force:
 **0.90–1.10**.
@@ -2204,7 +2205,7 @@ point here.
 16. **`-selectImage` regexp dialect** (§5.3) — the Help documents a regexp form; only
     literal full paths select anything. Standing forum-mine item since 2026-07-23; a staff
     reply may explain the discrepancy without any RealityScan time.
-17. **Report `MSS_STR001` to Epic** (§8.1) — never done; `testing/results/z14_forensic_rslog.txt`
+17. **Report `MSS_STR001` to Epic** (§8.1) — never done; `docs/history/results/z14_forensic_rslog.txt`
     is the artifact. No probe needed, only a submission.
 18. **Multi-GPU parallel aligns** — single-instance GPU pinning is exercised; two concurrent
     instances on different GPUs is untested. *Probe:* boot RS1 on GPU 0 and RS2 on GPU 1,

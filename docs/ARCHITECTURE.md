@@ -1,10 +1,9 @@
 # Architecture — RealityScan_CLI
 
-The module-by-module map of the repo. Split out of `CONTRIBUTING.md` (2026-08-31)
-because it is REFERENCE material: CONTRIBUTING.md is loaded on every turn of
-every session, including every subagent, and this is content you look up
-when you touch a subsystem rather than something you must know before the
-first action. CONTRIBUTING.md keeps the invariants and routes here.
+The module-by-module map of the repo. It is REFERENCE material: content
+you look up when you touch a subsystem rather than something you must know
+before the first change. `CONTRIBUTING.md` keeps the invariants and routes
+here.
 
 Grep this file; do not read it through.
 
@@ -211,7 +210,7 @@ Grep this file; do not read it through.
   - Supporting/testing: `GrowZone`, `FlushCache` (sets retention 0 during
     the clear — the 7-day default kept 918 GB), and `ProbeExportFrames` (the
     export-frame probe of FINDINGS 2026-10-02, launched only by
-    `testing/probe_export_frames.py` through `run_batch_script`: the
+    `tools/probe_export_frames.py` through `run_batch_script`: the
     driver writes one SCRATCH preset per case and a case-list file into
     its `--out` - refused inside the repo, inside the project's folder or
     when not empty - and the script loads the project, runs every case,
@@ -227,7 +226,7 @@ Grep this file; do not read it through.
     and the `ProbeSubsetAlign*` / `ProbeLockAlign` probes now live in
     `archive/legacy_scripts/`, and so, since 2026-10-03, does `NightGrow`
     (the attach-only seed-growth primitives of ONE overnight campaign,
-    2026-08-11/12, whose only caller `testing/run_workbench_night.py` is in
+    2026-08-11/12, whose only caller `run_workbench_night.py` is in
     `archive/campaign_drivers/`): its mode dispatch had been broken since
     ef4a331 - seedpass / mergefinal / addorphans / deletesecond ran an
     inline censuslight copy, reported OK and left `-exportXMP` poses in the
@@ -241,12 +240,15 @@ Grep this file; do not read it through.
     cleared `RS_WORKFLOW` and gated base scope), `AlignImagesFromFolder`
     (DEPRECATED since 2026-07-23; its only caller, the zone_9 harness
     `run_zone9_tests.py`, is archived with it). Each lost its `WORKFLOWS`
-    row with the move; the launch guard keeps every name. `ComputeModel` (the mesh-only
+    row with the move; `test_rs_preflight.py` `ARCHIVED_SCRIPTS` holds each
+    out of Scripts. `ComputeModel` (the mesh-only
     front half of the ON2026 per-feature chain; the one script with
     `RS_MESH_DETAIL=normal`) followed on 2026-10-06 (owner "Accept all
     three open"; FINDINGS 2026-10-06 [HARNESS]). Not archived: the owner's
     untracked `GenerateModel.bat.before-7pass-adaptive` backup, which stays
-    in Scripts until the 7-pass recipe is committed.
+    in Scripts until the owner says otherwise (its condition, "once the
+    7-pass recipe is committed", is met as of 2026-12-16 and is an open owner
+    question).
   - **`ModelToFinal` is the one exception to the `:run` boot pattern.** It
     finishes a mesh that ALREADY exists (texture → simplify → unwrap →
     reproject → export → save) and **attaches** to a running instance
@@ -398,7 +400,8 @@ Grep this file; do not read it through.
   repairs what the policy allows, logs each repair `[FIXED]`, and raises
   `PreflightError` when anything still blocks.
   - Policy: `REPAIR_POLICY = 'auto'` (owner decision 2026-10-02: repair
-    everything repairable, every execution, no AI in the loop).
+    everything repairable, every execution, unattended - no manual step in
+    the loop).
     `RS_PREFLIGHT_REPAIR=hybrid` still repairs files but keeps the app
     pins off a reused or attached instance; `refuse` repairs no file
     (`_fixable`): a drifted Metadata value or frame is a BLOCK naming the
@@ -607,7 +610,8 @@ Grep this file; do not read it through.
   workflow but never measured the effect. Treat neither claim as settled.
 - `modules/calibration_sidecars.py` — per-eye approximate calibration XMPs
   from manufacturer values, plus the sensor registry. The A/B/C ladder
-  verdict (prior content collapses registration) is in `FINDINGS.md`. Its
+  verdict (prior content collapses registration) is in `docs/log/FINDINGS-2026-Q3.md`
+  (2026-08-09). Its
   one production importer, the ON2026 run3 driver, was archived 2026-10-04
   (`archive/campaign_drivers/`); `testing/test_calibration_sidecars.py`
   still covers it.
@@ -732,10 +736,21 @@ Grep this file; do not read it through.
 
 **Standalone / retired**
 
-- `geoall.py`, `poses2flightlog.py`, `decimator.py`, `timestamp_rename.py`,
-  `organize_by_date.py` — data prep; they do not invoke RealityScan.
+- `tools/` — standalone utilities, not pipeline drivers. Each runs as
+  `py -3.13 tools/<name>.py` from the repository root and puts the root on
+  `sys.path` itself; the package marker lets the suite import them
+  (`from tools import geoall`).
+  - `geoall.py`, `poses2flightlog.py`, `decimator.py`, `timestamp_rename.py`,
+    `organize_by_date.py` — data prep; they do not invoke RealityScan.
+  - `scale_oracle.py` — command-line report of `modules/scale_oracle.py`:
+    one row per component of a components folder, with the scale gate's
+    verdict.
+  - `probe_export_frames.py` — the export-frame probe driver; launches
+    `ProbeExportFrames.bat` through `RealityScanCLI.run_batch_script`
+    (hard rule 1), never its own process.
 - `archive/colmap/` — retired COLMAP scripts; do not resurrect into the
   active pipeline.
 - `archive/campaign_drivers/`, `archive/legacy_scripts/` — finished
   campaign drivers and superseded workflows, kept as citation targets for
-  `FINDINGS.md`. Read for provenance; do not wire back in.
+  `docs/log/FINDINGS-2026-Q3.md` and `docs/log/FINDINGS.md`. Read for
+  provenance; do not wire back in.

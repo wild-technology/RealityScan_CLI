@@ -2,7 +2,7 @@
 """The export-frame probe driver and its workflow script, without
 RealityScan.
 
-testing/probe_export_frames.py and RS_CLI/Scripts/ProbeExportFrames.bat
+tools/probe_export_frames.py and RS_CLI/Scripts/ProbeExportFrames.bat
 exist to produce EVIDENCE: what RealityScan writes for each coordinate
 type, where a type 2 export keeps its offset, what a number format does.
 Production presets change on what that evidence says (NA167 H2075 went out
@@ -37,11 +37,11 @@ REPO = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, REPO)
 
 from modules import export_oracle as oracle  # noqa: E402
+from tools import probe_export_frames as probe  # noqa: E402
 from modules import rs_preflight  # noqa: E402
 from modules.flightlog_format import read_entries  # noqa: E402
 from modules.realityscan_interface import (  # noqa: E402
     realityscan_cli as cli_mod)
-from testing import probe_export_frames as probe  # noqa: E402
 
 SCRIPTS = os.path.join(REPO, 'modules', 'realityscan_interface', 'RS_CLI',
                        'Scripts')
@@ -399,7 +399,7 @@ def test_a_component_name_with_a_space_is_allowed(tmp_path):
 def test_an_output_directory_inside_the_repo_is_refused(tmp_path):
     project = tmp_path / 'P.rsproj'
     with pytest.raises(probe.ProbeError, match='inside the repository'):
-        probe.check_out_dir(os.path.join(REPO, 'testing', 'results',
+        probe.check_out_dir(os.path.join(REPO, 'docs', 'history', 'results',
                                          'probe'), str(project))
 
 
@@ -850,7 +850,7 @@ def test_the_script_snapshots_the_stages_the_driver_expects():
     # take the script over and end the session with exit code 0.
     assert ('call "%RS_PROBE_PYTHON%" "%ProbeDriver%" --snapshot %~1 '
             '"%out_dir%"' in code)
-    assert 'set "ProbeDriver=%RepoRoot%\\testing\\probe_export_frames.py"' \
+    assert 'set "ProbeDriver=%RepoRoot%\\tools\\probe_export_frames.py"' \
         in code
 
 
@@ -945,7 +945,6 @@ class Session:
         self.errors = self.scripts.parent / 'Errors'
         self.scripts.mkdir(parents=True)
         self.errors.mkdir()
-        (self.root / 'testing').mkdir()
         shutil.copyfile(BAT, self.scripts / probe.SCRIPT)
         _crlf(self.scripts / 'SetVariables.bat', [
             '@echo off',
@@ -956,7 +955,8 @@ class Session:
             '@echo off', '%RealityScan% -fakeBoot %RS_INSTANCE% %1'])
         (self.root / 'fake_rs.py').write_text(FAKE_REALITYSCAN,
                                               encoding='ascii')
-        (self.root / 'testing' / 'probe_export_frames.py').write_text(
+        (self.root / 'tools').mkdir()
+        (self.root / 'tools' / 'probe_export_frames.py').write_text(
             FAKE_SNAPSHOT, encoding='ascii')
         self.out = tmp_path / 'probe out'
         self.out.mkdir()

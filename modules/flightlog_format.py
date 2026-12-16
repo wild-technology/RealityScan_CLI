@@ -11,7 +11,7 @@ falls back, and the columns the missing format defined are silently
 DROPPED. Exit code 0, images georeferenced, priors quietly gone.
 
 The repo's 13-column format `{B438A617}` was found missing from the
-install once (testing/PRIORS_DISTORTION_TEST_PLAN.md item 1), merged in by
+install once (docs/history/PRIORS_DISTORTION_TEST_PLAN.md item 1), merged in by
 hand, and the note said "verify it survives app updates". It did not: on
 2026-08-16 the install was stock again and
 `grep -c B438A617 <install>/flightlogs.xml` returned 0. Because our first
@@ -905,7 +905,7 @@ def _verify_splice(inst: str, old_root: ET.Element, new_text: str,
         raise FlightLogFormatError(
             f'Refusing to write {inst}: the text splice did not produce '
             f'the intended file (' + '; '.join(wrong) + '). Nothing was '
-            f'changed; edit that file by hand.')
+            'changed; edit that file by hand.')
 
 
 def _is_elevated() -> bool:

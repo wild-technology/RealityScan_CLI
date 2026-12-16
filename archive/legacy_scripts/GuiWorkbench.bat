@@ -4,9 +4,9 @@
 :: (2026-08-11) with NightGrow.bat and run_workbench_night.py (both
 :: archived 2026-10-03) for the owner directive of 2026-08-10 - load
 :: every .rsalign of a complist into a new visible-GUI project and leave
-:: it running. Nothing in main.py, the drivers, wildscan, the skills or
-:: the tests called it; its empty rs_preflight.WORKFLOWS row was removed
-:: with the move, and the launch guard still refuses it by name.
+:: it running. Nothing in main.py, the drivers, wildscan or the tests
+:: called it; its empty rs_preflight.WORKFLOWS row was removed
+:: with the move.
 :: Everything below this header is the file as it left Scripts, byte for
 :: byte. FINDINGS 2026-10-04 [HARNESS].
 @echo off

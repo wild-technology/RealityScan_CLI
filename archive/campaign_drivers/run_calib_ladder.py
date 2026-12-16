@@ -13,7 +13,7 @@ Re-test of the calibration-prior question after the first cell was
 invalidated by two confounds (sidecar hygiene collision + shared
 M:\rs_cache), and after the owner's field finding that same-name XMP
 sidecar AUTO-IMPORT is unreliable: every cell here delivers calibration
-through EXPLICIT commands (FINDINGS.md 2026-08-08), on the quiet RS2
+through EXPLICIT commands (docs/log/FINDINGS-2026-Q3.md 2026-08-08), on the quiet RS2
 instance with its own cache, while production run2 continues on RS1.
 
 One variable per rung:
