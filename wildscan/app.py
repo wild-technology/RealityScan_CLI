@@ -9,7 +9,8 @@ RC_Main's flow, kept faithfully, as screens:
     WizardScreen     ONE question at a time, in module order, each
                      parameter's own description as the prompt
     SummaryScreen    the parameter printout, then Run
-    RunScreen        sequential stage commands with live log + progress and
+    RunScreen        the RealityScan preflight for the enabled stages, then
+                     sequential stage commands with live log + progress and
                      a press-enter gate between stages (unless Continue
                      Automatically)
     StatusScreen     the pipeline census + final-components browser
@@ -22,6 +23,8 @@ the last run becomes the next run's defaults.
 from __future__ import annotations
 
 import sys
+import textwrap
+from datetime import datetime
 from pathlib import Path
 
 from rich.text import Text
@@ -30,18 +33,99 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
 from textual.widgets import (Button, DataTable, Footer, Input, Label,
-                             ProgressBar, RichLog, SelectionList, Static)
+                             ProgressBar, RichLog, SelectionList, Static,
+                             Switch)
 from textual.widgets.selection_list import Selection
+
+from modules import rs_preflight
 
 from . import APP_NAME, ORG, TAGLINE, __version__
 from .branding import (CSS, MIST, OK, SAND, STATUS_COLOR, STATUS_GLYPH, TEAL,
                        WARN, WORDMARK)
-from .runner import CommandRunner, LogLine, ProgressUpdate, RunFinished
+from .runner import REPO, CommandRunner, LogLine, ProgressUpdate, RunFinished
 from .session import (ALL_STAGES, Session, build_commands, build_questions,
-                      default_enabled, default_session, export_names_file,
-                      prepare_results_root, save_last_run, scan_raw_data,
+                      default_enabled, default_session, export_frame_env,
+                      export_names_file, prepare_results_root, run_preflight,
+                      save_last_run, scan_raw_data, with_export_frame,
                       write_camera_records)
 from .workspace import STAGE_TITLES, Workspace
+
+# The run log does not wrap (stage output is tabular), and a preflight
+# finding is one long sentence that ends with what to do next - the part
+# that would scroll off the right edge. Folded by hand, because lines
+# written in on_mount are rendered later, at whatever width the log then
+# has.
+PREFLIGHT_WRAP = 100
+PREFLIGHT_STYLE = {rs_preflight.BLOCK: "bold red",
+                   rs_preflight.FIXABLE: TEAL,
+                   rs_preflight.WARN: WARN}
+
+# What a stage's exit code means when it is one of the gate's own. main.py
+# and the stage drivers leave with these when the preflight refuses - at
+# their start, or hours later at a launch - and with 1 when a stage RAN and
+# failed. "Stage failed" for both sent an operator looking through hours of
+# output for a failure when nothing had been started.
+PREFLIGHT_REFUSALS = {
+    rs_preflight.EXIT_BLOCKED: "the RealityScan preflight blocked it",
+    rs_preflight.EXIT_ABSENT: "RealityScan was not found",
+    rs_preflight.EXIT_USAGE: "the RealityScan preflight was asked wrongly",
+}
+
+# The guided flow (UX audit 2026-10-06, section c). WildScan asks for the
+# plan first and checks the machine when Run is pressed, so the screens
+# show Step 2 before Step 1; the numbers are the operator's checklist.
+STEPS = ("Preflight", "Plan", "Run", "Verify", "Export", "Publish")
+STEP_TITLES = {
+    1: "Preflight: can RealityScan run here?",
+    2: "Plan: what are we processing?",
+    3: "Run: the stages, one after another",
+    4: "Verify: what is on disk now",
+    5: "Export: the deliverables",
+    6: "Publish: Cesium ion / Nira",
+}
+
+# The words the Stop confirmation shows (owner wording, 2026-10-06).
+# terminate() ends only the Python driver (runner.py): a RealityScan
+# instance it started carries on with its current command.
+STOP_QUESTION = ("Stop the run? RealityScan keeps working on its current "
+                 "command until it finishes; nothing is saved by stopping. "
+                 "y/N")
+STOP_NOTE = ("RealityScan keeps working on its current command until it "
+             "finishes; nothing is saved by stopping.\n"
+             "Before starting another run, check in Task Manager that "
+             "RealityScan.exe has finished.")
+
+
+def step_header(number: int) -> str:
+    return f"Step {number} of {len(STEPS)} - {STEP_TITLES[number]}"
+
+
+def stage_step(stage: str) -> int:
+    """Which guided step a run-plan stage is: export and publish have
+    their own steps, everything else is Step 3 - Run."""
+    if stage.startswith("Export"):
+        return 5
+    if stage.startswith("Publish"):
+        return 6
+    return 3
+
+
+def next_hint(text: str) -> Text:
+    """The one-line 'What happens next' at the bottom of every screen."""
+    return Text(f"What happens next: {text}", style=MIST)
+
+
+def repo_command(module_args: str) -> str:
+    """A command the operator can paste into a Windows terminal as
+    printed: from the repository folder, with the interpreter that runs
+    WildScan (audit #27 - "python -m ..." alone ran nowhere)."""
+    return f'cd /d "{REPO}" && "{sys.executable}" -m {module_args}'
+
+
+def full_report_command(command: str) -> str:
+    """PreflightResult.command ("python -m modules.rs_preflight ...")
+    made runnable as printed."""
+    return repo_command(command.split(" -m ", 1)[1])
 
 
 def status_text(status: str, text: str) -> Text:
@@ -57,28 +141,35 @@ class SessionScreen(Screen):
 
     def compose(self) -> ComposeResult:
         yield Static(WORDMARK, id="wordmark")
-        yield Static(f"{ORG} · {TAGLINE} · v{__version__}", id="tagline")
+        yield Static(f"{ORG} - {TAGLINE} - v{__version__}", id="tagline")
         with VerticalScroll(classes="panel"):
-            yield Label("Session", classes="panel-title")
+            yield Label(step_header(2), classes="panel-title")
+            yield Static("Name the dive, say where its raw data is, and "
+                         "where results should go.")
             yield Label("Expedition (e.g. NA156)")
             yield Input(id="s-expedition")
             yield Label("Dive (e.g. H2024)")
             yield Input(id="s-dive")
-            yield Label("Raw data — Cruise Dive Folder (video + nav as "
-                        "delivered)")
+            yield Static(Text("Raw data: fill ONE of the next four boxes - "
+                              "whichever you have.", style=SAND))
+            yield Label("Raw data - Cruise Dive Folder (video + navigation, "
+                        "as delivered)")
             yield Input(id="s-cruise")
-            yield Label("Raw data — Raw Images (folder of stills)")
+            yield Label("Raw data - Raw Images (folder of still photos)")
             yield Input(id="s-rawimages")
-            yield Label("Raw data — Video (specific survey video)")
+            yield Label("Raw data - Video (one survey video file)")
             yield Input(id="s-video")
-            yield Label("Processed Data (ROVDataConcat already run — "
-                        "datatables — but no zones yet)")
+            yield Label("Raw data - Processed Data (navigation tables "
+                        "already made by ROVDataConcat, no zones yet)")
             yield Input(id="s-processed")
-            yield Label("Results root (created if missing; the pipeline "
-                        "builds its structure inside)")
+            yield Label("Results root (required; created if missing - the "
+                        "pipeline builds its folders inside)")
             yield Input(id="s-results")
             yield Static("", id="s-detect")
             yield Button("Continue", id="s-continue", variant="primary")
+        yield Static(next_hint(
+            "press Continue to choose which stages to run. Nothing runs "
+            "yet."), id="next-hint")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -114,29 +205,30 @@ class SessionScreen(Screen):
             app.scan = scan_raw_data(s.cruise_folder)
             text.append("Cruise folder:\n", style=SAND)
             for line in app.scan.summary_lines():
-                text.append("  · ", style=TEAL)
+                text.append("  - ", style=TEAL)
                 text.append(line + "\n")
         if s.raw_images_dir:
             cams = scan_cameras(s.raw_images_dir)
-            text.append("Raw images — camera identification:\n", style=SAND)
+            text.append("Raw images - camera identification:\n", style=SAND)
             for line in cams.summary_lines() or ["no imagery found there"]:
                 style = WARN if line.startswith("UNRECOGNISED") else TEAL
-                text.append("  · ", style=style)
+                text.append("  - ", style=style)
                 text.append(line + "\n")
         if s.processed_data:
             processed = scan_processed_data(s.processed_data)
             text.append("Processed data:\n", style=SAND)
             if processed["datatables"]:
-                text.append("  · ", style=TEAL)
-                text.append(f"ROVDataConcat output: "
+                text.append("  - ", style=TEAL)
+                text.append(f"navigation table (ROVDataConcat output): "
                             f"{processed['datatables'][0].name}\n")
             if processed["utm_logs"]:
-                text.append("  · ", style=TEAL)
-                text.append(f"georeferenced log: "
+                text.append("  - ", style=TEAL)
+                text.append(f"georeferenced flight log: "
                             f"{processed['utm_logs'][0].name}\n")
             if not (processed["datatables"] or processed["utm_logs"]):
-                text.append("  · ", style=WARN)
-                text.append("no datatables found there\n")
+                text.append("  - ", style=WARN)
+                text.append("no navigation tables found there - check the "
+                            "folder\n")
         if s.results_root:
             text.append("\nResults structure (pipeline-created):\n",
                         style=SAND)
@@ -144,7 +236,8 @@ class SessionScreen(Screen):
                     ("raw_images/", "imagery"),
                     ("batched_images_by_zone/", "zones"),
                     ("aligned_components/", "components"),
-                    ("merged/ · exports/ · RC_projects/", "deliverables")):
+                    ("merged/ - exports/", "deliverables"),
+                    ("RC_projects/", "dated project copies")):
                 text.append(f"  {name:32s}", style=MIST)
                 text.append(desc + "\n", style=MIST)
         self.query_one("#s-detect", Static).update(text)
@@ -168,7 +261,8 @@ class SessionScreen(Screen):
         s = app.session
         if not s.results_root:
             self.query_one("#s-detect", Static).update(
-                Text("a results root is required", style=WARN))
+                Text("Results root is empty.\nType the folder where "
+                     "results should go, then press Continue.", style=WARN))
             return
         prepare_results_root(s)
         s.enabled = default_enabled(s.workspace())
@@ -186,10 +280,14 @@ class StagePickScreen(Screen):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="panel"):
+            yield Label(step_header(2), classes="panel-title")
             yield Label("Select stages to run (arrow keys to move, space to "
-                        "select, enter to confirm)", classes="panel-title")
+                        "tick, Enter to confirm)")
             yield SelectionList(id="stage-pick")
             yield Static("", id="pick-note")
+        yield Static(next_hint(
+            "press Enter to answer the questions for the ticked stages. "
+            "Nothing runs yet; Esc goes back."), id="next-hint")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -207,7 +305,7 @@ class StagePickScreen(Screen):
                 if statuses.get(k) and statuses[k].status == "done"]
         if done:
             self.query_one("#pick-note", Static).update(
-                Text("already done (unticked): " + ", ".join(done),
+                Text("Already done, so left unticked: " + ", ".join(done),
                      style=MIST))
 
     def action_back(self) -> None:
@@ -220,7 +318,8 @@ class StagePickScreen(Screen):
                                if k in picker.selected]
         if not app.session.enabled:
             self.query_one("#pick-note", Static).update(
-                Text("select at least one stage", style=WARN))
+                Text("No stage is ticked.\nPress Space on at least one "
+                     "stage, then Enter.", style=WARN))
             return
         app.questions = build_questions(app.session, app.scan)
         if app.questions:
@@ -241,6 +340,7 @@ class WizardScreen(Screen):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="panel"):
+            yield Label(step_header(2), classes="panel-title")
             yield Label("", id="w-progress", classes="panel-title")
             yield Static("", id="w-stage")
             yield Label("", id="w-prompt")
@@ -249,6 +349,9 @@ class WizardScreen(Screen):
             with Horizontal():
                 yield Button("Back", id="w-back")
                 yield Button("Next", id="w-next", variant="primary")
+        yield Static(next_hint(
+            "press Enter for the next question, Esc to go back. Nothing "
+            "runs until you press Run on the summary."), id="next-hint")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -270,7 +373,7 @@ class WizardScreen(Screen):
                                   if q.stage == "cameras" else q.stage),
                  style=TEAL))
         self.query_one("#w-prompt", Label).update(
-            q.prompt + ("  *" if q.required else ""))
+            q.prompt + (" (required)" if q.required else ""))
         answer = self.query_one("#w-answer", Input)
         answer.value = app.session.answers.get(q.arg, q.default)
         self.query_one("#w-problem", Static).update("")
@@ -284,7 +387,8 @@ class WizardScreen(Screen):
             problem = q.validate(value)
             if problem:
                 self.query_one("#w-problem", Static).update(
-                    Text(f"! {problem}", style=WARN))
+                    Text(f"Not accepted: {problem}\nCorrect it, then press "
+                         "Enter.", style=WARN))
                 return
         app.session.answers[q.arg] = value.strip()
         self.index += delta
@@ -317,11 +421,18 @@ class SummaryScreen(Screen):
 
     def compose(self) -> ComposeResult:
         with VerticalScroll(classes="panel"):
-            yield Label("Parameters", classes="panel-title")
+            yield Label(step_header(2), classes="panel-title")
+            yield Label("Check the plan below")
             yield Static("", id="sum-params")
-            yield Label("Continue automatically between stages? (true/false)")
-            yield Input(id="sum-auto")
+            with Horizontal(id="sum-auto-row"):
+                yield Switch(id="sum-auto")
+                yield Label("Run all stages without stopping between them "
+                            "(off: you press Enter before each stage)")
             yield Button("Run", id="sum-run", variant="primary")
+        yield Static(next_hint(
+            "press Run. WildScan first checks that RealityScan can run here "
+            "(Step 1), then starts the stages in order. Esc goes back."),
+            id="next-hint")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -340,8 +451,8 @@ class SummaryScreen(Screen):
             text.append(f"  {q.arg:24s} {s.answers.get(q.arg, '')}\n",
                         style=MIST)
         self.query_one("#sum-params", Static).update(text)
-        self.query_one("#sum-auto", Input).value = (
-            "true" if s.continue_automatically else "false")
+        self.query_one("#sum-auto", Switch).value = bool(
+            s.continue_automatically)
 
     def action_back(self) -> None:
         self.app.pop_screen()
@@ -350,19 +461,31 @@ class SummaryScreen(Screen):
         if event.button.id != "sum-run":
             return
         app: WildScanApp = self.app  # type: ignore[assignment]
-        app.session.continue_automatically = (
-            self.query_one("#sum-auto", Input).value.strip().lower() == "true")
+        app.session.continue_automatically = self.query_one(
+            "#sum-auto", Switch).value
         save_last_run(app.session)     # the next session's defaults
         app.push_screen(RunScreen())
 
 
 class RunScreen(Screen):
-    """Stages in sequence; between stages, a gate - RC_Main's 'Press enter
-    to continue...' - unless Continue Automatically."""
+    """The RealityScan preflight, then the stages in sequence; between
+    stages, a gate - RC_Main's 'Press enter to continue...' - unless
+    Continue Automatically.
+
+    A stage that fails, is refused or cannot be started stops at a
+    failure gate with three explicit choices: R re-runs the SAME stage,
+    S skips to the next one (whose input may then be missing), X ends
+    the run. Every outcome is kept, so the end of the run says how many
+    stages failed or never ran - green only when every stage succeeded.
+    """
 
     BINDINGS = [
         Binding("enter", "gate", "Continue", priority=True),
-        Binding("x", "stop", "Stop stage"),
+        Binding("r", "retry", "Retry stage"),
+        Binding("s", "skip", "Skip stage"),
+        Binding("x", "stop", "Stop"),
+        Binding("y", "confirm_stop", "Yes, stop", show=False),
+        Binding("n", "cancel_stop", "No", show=False),
         Binding("escape", "leave", "Status"),
     ]
 
@@ -372,28 +495,152 @@ class RunScreen(Screen):
         self.commands = []
         self.current = -1
         self.waiting_gate = False
+        # True while a preflight BLOCK is what keeps the first stage from
+        # starting; enter then means "check again", never "continue".
+        self.preflight_blocked = False
+        # index -> "ok" / "failed" / "refused" / "stopped"; a stage with
+        # no entry never ran. A retried stage's entry is overwritten.
+        self.outcomes: dict[int, str] = {}
+        self.failure_gate = False      # R / S / X are the choices now
+        self.launch_failed = False     # ... and Enter means "Try again"
+        self.confirming_stop = False   # the y/N question is on screen
+        self.stop_requested = False    # y was pressed; driver terminated
+        self.finished = False
+        self.log_path: Path | None = None
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="panel"):
+            yield Label("", id="r-step", classes="panel-title")
             yield Label("", id="r-title", classes="panel-title")
             yield Static("", id="r-gate")
             with Horizontal():
                 yield Button("Continue", id="r-continue", variant="primary",
                              disabled=True)
-                yield Button("Stop stage", id="r-stop", variant="warning",
+                yield Button("Retry stage", id="r-retry", disabled=True)
+                yield Button("Skip stage", id="r-skip", disabled=True)
+                yield Button("Stop", id="r-stop", variant="warning",
                              disabled=True)
                 yield ProgressBar(id="r-progress", total=100, show_eta=False)
                 yield Static("", id="r-eta")
         yield RichLog(id="r-log", max_lines=3000, wrap=False)
+        yield Static("", id="next-hint")
         yield Footer()
 
     def on_mount(self) -> None:
         app: WildScanApp = self.app  # type: ignore[assignment]
+        self._open_log_file(app.session.results_root)
         if "export" in app.session.enabled:
             export_names_file(app.session)
         write_camera_records(app.session)
         self.commands = build_commands(app.session)
+        self._begin()
+
+    # ------------------------------------------------------------ the log
+    def _open_log_file(self, results_root: str) -> None:
+        """Everything the run log shows is also written to
+        <results root>/logs/wildscan_run_<time>.txt, so a message can name
+        a file to open (the on-screen log is gone once WildScan closes)."""
+        try:
+            folder = Path(results_root) / "logs"
+            folder.mkdir(parents=True, exist_ok=True)
+            stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            self.log_path = folder / f"wildscan_run_{stamp}.txt"
+            self.log_path.write_text("", encoding="utf-8")
+        except OSError:
+            self.log_path = None
+
+    def _write(self, line) -> None:
+        self.query_one("#r-log", RichLog).write(line)
+        if self.log_path is None:
+            return
+        plain = line.plain if isinstance(line, Text) else str(line)
+        try:
+            with self.log_path.open("a", encoding="utf-8",
+                                    errors="replace") as fh:
+                fh.write(plain + "\n")
+        except OSError:
+            self.log_path = None
+
+    def _log_ref(self) -> str:
+        return (f"  {self.log_path}" if self.log_path else
+                "  (could not be saved to disk - use the log above)")
+
+    # ------------------------------------------------------- the controls
+    def _controls(self, *, proceed: str | None = None, retry: bool = False,
+                  skip: bool = False, stop: bool = False) -> None:
+        button = self.query_one("#r-continue", Button)
+        if proceed is not None:
+            button.label = proceed
+        button.disabled = proceed is None
+        self.query_one("#r-retry", Button).disabled = not retry
+        self.query_one("#r-skip", Button).disabled = not skip
+        self.query_one("#r-stop", Button).disabled = not stop
+
+    def _say(self, text: str, style: str = WARN) -> None:
+        self.query_one("#r-gate", Static).update(Text(text, style=style))
+
+    def _hint(self, text: str) -> None:
+        self.query_one("#next-hint", Static).update(next_hint(text))
+
+    # ---------------------------------------------------------- preflight
+    def _begin(self) -> None:
+        """Start the first stage - unless the preflight says the launchers
+        would refuse it."""
+        if self._preflight_blocks():
+            return
         self._advance()
+
+    def _preflight_blocks(self) -> bool:
+        """Check what RealityScan will read for the ENABLED stages before
+        the first command starts; True when the run must not start.
+
+        The stage drivers gate - and repair - every launch themselves, so
+        this changes nothing a run does. What it changes is WHEN a refusal
+        arrives: a preset the export stage will be refused on is otherwise
+        discovered after the align, the merge and the models have run
+        (and the NA167 exports, 2026-10-01, were never refused at all:
+        local coordinates, exit code 0).
+
+        BLOCK findings stop the run HERE, each message on screen with what
+        to do next. FIXABLE findings (the gate repairs them) and warnings
+        are shown and the run proceeds. No RealityScan on this machine is
+        a BLOCK like any other, never an exception: the portal still opens
+        a workspace for inspection where RealityScan cannot run.
+        """
+        app: WildScanApp = self.app  # type: ignore[assignment]
+        self.query_one("#r-step", Label).update(step_header(1))
+        result = run_preflight(
+            app.session.enabled,
+            [cmd.env for cmd in self.commands if cmd.needs_realityscan])
+        self.preflight_blocked = result.blocked
+        self._write(Text(f"preflight: {result.summary()}",
+                         style="bold red" if result.blocked else TEAL))
+        for severity, line in result.lines():
+            # Paths and commands stay in one piece: a remedy broken in
+            # the middle of a path cannot be copied.
+            for part in textwrap.wrap(line, PREFLIGHT_WRAP,
+                                      subsequent_indent="    ",
+                                      break_long_words=False,
+                                      break_on_hyphens=False):
+                self._write(Text(part, style=PREFLIGHT_STYLE[severity]))
+        if not result.blocked:
+            self.query_one("#r-continue", Button).label = "Continue"
+            return False
+        if result.command:
+            self._write(Text("Full report (run in a terminal):", style=MIST))
+            self._write(Text("  " + full_report_command(result.command),
+                             style=MIST))
+        self.query_one("#r-title", Label).update(
+            "Preflight BLOCKED - no stage was started")
+        self._say(
+            f"BLOCKED - {len(result.blocks)} problem(s) would make "
+            "RealityScan's launchers refuse this run.\n"
+            "Each [BLOCK] line in the log below says what to do.\n"
+            "Fix them, then press Enter to check again. Nothing was started.")
+        self._controls(proceed="Check again")
+        self._hint("fix each [BLOCK] line, then press Enter to check "
+                   "again. The run starts by itself once nothing blocks.")
+        return True
 
     def _refresh_export_command(self) -> None:
         """Re-resolve the Export stage's --project/--names from a FRESH
@@ -404,6 +651,13 @@ class RunScreen(Screen):
         under the new run's name: the argv carried the old
         ws.assembly_project() and export_names_file's `if names:` guard
         left a stale components.names in place (audit 2026-08-07).
+
+        The FRAME too (--crs/--flight-log or --local-frame, and the
+        RS_ALLOW_UNPINNED_CRS overlay the plan's preflight scoped by): a
+        run from raw data writes its zone-tagged flight log at georeference
+        or merge, after on_mount, so the plan-time frame of such a dive is
+        --local-frame - a local export of a georeferenced dive, which no
+        publisher accepts (plan step 6, 2026-10-02).
         """
         app: WildScanApp = self.app  # type: ignore[assignment]
         cmd = self.commands[self.current]
@@ -416,81 +670,254 @@ class RunScreen(Screen):
                             ("--names", str(ws.exports / "components.names"))):
             if flag in cmd.argv:
                 cmd.argv[cmd.argv.index(flag) + 1] = value
+        cmd.argv[:] = with_export_frame(cmd.argv, ws)
+        cmd.env.update(export_frame_env(cmd.argv))
 
+    # ------------------------------------------------------------- stages
     def _advance(self) -> None:
         self.current += 1
-        log = self.query_one("#r-log", RichLog)
+        self.failure_gate = self.launch_failed = False
+        self.waiting_gate = False
         if self.current >= len(self.commands):
-            self.query_one("#r-title", Label).update("All stages finished")
-            self.query_one("#r-gate", Static).update(
-                Text("Esc for the pipeline status view.", style=OK))
-            self.query_one("#r-continue", Button).disabled = True
+            self._finish()
             return
+        app: WildScanApp = self.app  # type: ignore[assignment]
         self._refresh_export_command()
         cmd = self.commands[self.current]
+        self.query_one("#r-step", Label).update(
+            step_header(stage_step(cmd.stage)))
         self.query_one("#r-title", Label).update(
             f"Stage {self.current + 1} of {len(self.commands)}: {cmd.stage}")
-        log.write(Text(f"launching: {cmd.display}", style=TEAL))
+        self._write(Text(f"launching: {cmd.display}", style=TEAL))
         try:
             self.runner.start(cmd)
         except (OSError, RuntimeError) as exc:
-            log.write(Text(f"launch failed: {exc}", style="bold red"))
+            self._launch_failed(cmd, exc)
             return
-        self.query_one("#r-stop", Button).disabled = False
-        self.query_one("#r-continue", Button).disabled = True
+        self._controls(stop=True)
         self.query_one("#r-gate", Static).update("")
+        then = ("the next stage starts by itself"
+                if app.session.continue_automatically
+                and self.current + 1 < len(self.commands)
+                else "you choose what happens next")
+        self._hint(f"{cmd.stage} is running; when it ends, {then}. "
+                   "X stops the run (you are asked first).")
+
+    def _launch_failed(self, cmd, exc) -> None:
+        """The stage never started - say why, where the log is, and offer
+        Try again (audit #3: this used to be a dead end)."""
+        self.outcomes[self.current] = "failed"
+        self.failure_gate = self.launch_failed = True
+        self._write(Text(f"Could not start {cmd.stage}: {exc}",
+                         style="bold red"))
+        self._say(
+            f"FAILED TO START - {cmd.stage} could not be started.\n"
+            f"Reason: {exc}\n"
+            "Nothing was run. Check that Python and the repository folder "
+            f"are reachable:\n  {REPO}\n"
+            f"This run's log is saved in:\n{self._log_ref()}")
+        self._controls(proceed="Try again", skip=True, stop=True)
+        self.query_one("#r-stop", Button).label = "Stop run"
+        self._hint("press Enter (Try again) to start this stage again, S to "
+                   "skip it (later stages then lack its output), or X to "
+                   "end the run.")
 
     def on_log_line(self, message: LogLine) -> None:
-        self.query_one("#r-log", RichLog).write(message.line)
+        self._write(message.line)
 
     def on_progress_update(self, message: ProgressUpdate) -> None:
         self.query_one("#r-progress", ProgressBar).update(
             progress=message.fraction * 100)
+        minutes = max(1, round(message.eta_s / 60))
         self.query_one("#r-eta", Static).update(
-            Text(f" op {message.op} · eta {message.eta_s / 60:5.1f} min",
-                 style=MIST))
+            Text(f" current step: {message.fraction * 100:.0f}% - about "
+                 f"{minutes} min left for this step", style=MIST))
 
     def on_run_finished(self, message: RunFinished) -> None:
         app: WildScanApp = self.app  # type: ignore[assignment]
-        log = self.query_one("#r-log", RichLog)
         ok = message.returncode == 0
-        log.write(Text(f"stage finished with exit code {message.returncode}",
-                       style=OK if ok else "bold red"))
+        self._write(Text(f"stage finished with exit code {message.returncode}",
+                         style=OK if ok else "bold red"))
         self.query_one("#r-stop", Button).disabled = True
-        if not ok:
-            self.query_one("#r-gate", Static).update(
-                Text("Stage failed - fix and press Continue to retry the "
-                     "NEXT stage, or Esc for status.", style=WARN))
-            self.query_one("#r-continue", Button).disabled = False
-            self.waiting_gate = True
+        self.confirming_stop = False
+        cmd = self.commands[self.current]
+        if self.stop_requested:
+            self.stop_requested = False
+            self.outcomes[self.current] = "stopped"
+            self._finish(stopped=True)
             return
+        if not ok:
+            self._failure_gate(cmd, message.returncode)
+            return
+        self.outcomes[self.current] = "ok"
         if (app.session.continue_automatically
                 or self.current + 1 >= len(self.commands)):
             self._advance()
         else:
             nxt = self.commands[self.current + 1].stage
-            self.query_one("#r-gate", Static).update(
-                Text(f"Press enter to continue with: {nxt}", style=SAND))
-            self.query_one("#r-continue", Button).disabled = False
+            self._say(f"{cmd.stage} finished (exit code 0).\n"
+                       f"Press Enter to start the next stage: {nxt}",
+                       style=SAND)
+            self._controls(proceed="Continue", stop=True)
+            self.query_one("#r-stop", Button).label = "Stop run"
             self.waiting_gate = True
+            self._hint(f"Enter starts {nxt}; X ends the run here.")
 
+    def _failure_gate(self, cmd, code: int) -> None:
+        """Retry / Skip / Stop - each saying exactly what it does."""
+        refusal = PREFLIGHT_REFUSALS.get(code)
+        self.outcomes[self.current] = "refused" if refusal else "failed"
+        if refusal is None:
+            head = (f"FAILED - {cmd.stage} ended with exit code {code}.\n"
+                    "The log above shows why. Fix the cause first.")
+        else:
+            # 2 is also what argparse returns for a command line it
+            # rejects, so the gate's reading is offered, not asserted: the
+            # log above holds the report or the usage message.
+            head = (f"REFUSED - nothing ran: exit code {code} means "
+                    f"{refusal}.\nThe [BLOCK] lines in the log above say "
+                    "what to fix (a rejected command line also exits 2).")
+        self._say(
+            f"{head}\n"
+            f"This run's log is saved in:\n{self._log_ref()}\n"
+            "R - Retry stage: run this same stage again.\n"
+            "S - Skip stage: go on to the next stage; later stages then run "
+            "on this stage's missing output.\n"
+            "X - Stop run: end the run here.")
+        self.failure_gate = True
+        self._controls(retry=True, skip=True, stop=True)
+        self.query_one("#r-stop", Button).label = "Stop run"
+        self._hint("fix the cause, then press R to run this stage again.")
+
+    def _finish(self, stopped: bool = False) -> None:
+        """The end of the run: green only when every stage succeeded."""
+        self.finished = True
+        self.failure_gate = self.launch_failed = self.waiting_gate = False
+        total = len(self.commands)
+        failed = [self.commands[i].stage
+                  for i, outcome in sorted(self.outcomes.items())
+                  if outcome != "ok"]
+        skipped = [cmd.stage for i, cmd in enumerate(self.commands)
+                   if i not in self.outcomes]
+        lines = []
+        if stopped:
+            lines += ["You stopped the run.", STOP_NOTE]
+        if failed or skipped:
+            title = (f"Finished with {len(failed)} failed / "
+                     f"{len(skipped)} skipped stages")
+            style = "bold red" if failed else WARN
+            if failed:
+                lines.append("FAILED (did not finish): " + ", ".join(failed))
+            if skipped:
+                lines.append("NOT RUN (skipped): " + ", ".join(skipped))
+            lines.append(f"This run's log is saved in:\n{self._log_ref()}")
+            lines.append("Next: press Esc to see what is on disk "
+                         "(Step 4 - Verify).")
+            hint = ("press Esc to check what is usable on disk, then run "
+                    "the failed or skipped stages again.")
+        else:
+            title = f"All {total} stages finished"
+            style = OK
+            lines.append(f"{total} of {total} stages ended with exit code 0. "
+                         "Exit codes are not proof - check the files.")
+            lines.append("Next: press Esc to see what is on disk "
+                         "(Step 4 - Verify).")
+            hint = "press Esc for Step 4 - Verify (counted from disk)."
+        self.query_one("#r-title", Label).update(Text(title, style=style))
+        self._say("\n".join(lines), style=style)
+        self._write(Text(f"run ended: {title}", style=style))
+        self._controls()
+        self._hint(hint)
+
+    # ------------------------------------------------------------ actions
     def action_gate(self) -> None:
-        if self.waiting_gate and not self.runner.running:
+        if self.confirming_stop:
+            self.action_cancel_stop()      # Enter = the default, N
+            return
+        if self.runner.running:
+            return
+        if self.preflight_blocked:
+            # The gate of a blocked preflight is the check itself: the
+            # only way past it is a fresh verdict that no longer blocks.
+            self._begin()
+        elif self.failure_gate and self.launch_failed:
+            self.action_retry()
+        elif self.waiting_gate:
             self.waiting_gate = False
             self._advance()
+
+    def action_retry(self) -> None:
+        """Run the SAME stage again (never the next one)."""
+        if not self.failure_gate or self.runner.running:
+            return
+        self._write(Text(f"retrying: {self.commands[self.current].stage}",
+                         style=SAND))
+        self.current -= 1
+        self._advance()
+
+    def action_skip(self) -> None:
+        if not self.failure_gate or self.runner.running:
+            return
+        stage = self.commands[self.current].stage
+        self._write(Text(f"skipped past {stage}: later stages run without "
+                         "its output", style=WARN))
+        self._advance()
+
+    def action_stop(self) -> None:
+        if self.finished or self.preflight_blocked:
+            return
+        if self.runner.running:
+            if not self.confirming_stop:
+                self.confirming_stop = True
+                self._say(STOP_QUESTION)
+                self._hint("press Y to stop, or N (or Enter) to keep the "
+                           "stage running.")
+            return
+        if self.failure_gate or self.waiting_gate:
+            # Nothing is running: ending here loses nothing.
+            self._finish(stopped=True)
+
+    def action_confirm_stop(self) -> None:
+        if not self.confirming_stop:
+            return
+        self.confirming_stop = False
+        if not self.runner.running:
+            return
+        self.stop_requested = True
+        self.runner.terminate()
+        self._say(f"Stopping {self.commands[self.current].stage}...\n"
+                   + STOP_NOTE)
+
+    def action_cancel_stop(self) -> None:
+        if not self.confirming_stop:
+            return
+        self.confirming_stop = False
+        stage = self.commands[self.current].stage
+        self._say(f"Not stopped - {stage} keeps running.", style=SAND)
+        self._hint(f"{stage} is running. X stops the run (you are asked "
+                   "first).")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "r-continue":
             self.action_gate()
+        elif event.button.id == "r-retry":
+            self.action_retry()
+        elif event.button.id == "r-skip":
+            self.action_skip()
         elif event.button.id == "r-stop":
-            self.runner.terminate()
-
-    def action_stop(self) -> None:
-        self.runner.terminate()
+            self.action_stop()
 
     def action_leave(self) -> None:
+        if self.confirming_stop:
+            self.action_cancel_stop()
+            return
         if not self.runner.running:
             self.app.push_screen(StatusScreen())
+
+
+SCALE_LEGEND = ("scale check: the scale test on that component - pass = "
+                "within tolerance; anything else: open "
+                "merged\\merge_report.json before using it; - = not measured")
 
 
 class StatusScreen(Screen):
@@ -500,16 +927,20 @@ class StatusScreen(Screen):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="panel"):
-            yield Label("Pipeline", classes="panel-title")
+            yield Label(step_header(4), classes="panel-title")
+            yield Label("Pipeline (counted from the files on disk, not from "
+                        "exit codes)")
             table = DataTable(id="st-pipeline", cursor_type="row")
             table.add_columns("stage", "state", "summary")
             yield table
         with VerticalScroll(classes="panel"):
             yield Label("Final components", classes="panel-title")
             comps = DataTable(id="st-components", cursor_type="row")
-            comps.add_columns("component", "cameras", "scale", "verdict",
+            comps.add_columns("component", "cameras", "scale", "scale check",
                               "model", "exports")
             yield comps
+            yield Static(Text(SCALE_LEGEND, style=MIST), id="st-legend")
+        yield Static("", id="next-hint")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -528,13 +959,18 @@ class StatusScreen(Screen):
                 scale, c.scale_status or "-",
                 "done" if c.modelled else "-",
                 ", ".join(c.exported) or "-")
+        self.query_one("#next-hint", Static).update(next_hint(
+            "a stage that is not 'done' can be run again from WildScan (it "
+            "resumes). When every stage is done: Step 5 Export, then Step 6 "
+            "Publish. Full check from disk, in a terminal:\n  "
+            + repo_command(f'modules.verify --workspace "{ws.root}"')))
 
     def action_back(self) -> None:
         self.app.pop_screen()
 
 
 class WildScanApp(App):
-    TITLE = f"{APP_NAME} · {ORG}"
+    TITLE = f"{APP_NAME} - {ORG}"
     CSS = CSS
 
     def __init__(self, workspace: str | None = None) -> None:

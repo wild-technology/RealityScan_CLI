@@ -459,5 +459,464 @@ def test_portal_walks_session_to_stage_pick(tmp_path, store):
     asyncio.run(drive())
 
 
+# ---------------------------------------------------- run screen: preflight
+# The mapping, the scope and the plan are tested without textual in
+# test_wildscan_preflight.py. Here the RunScreen is driven for real: what
+# it shows, and whether the first stage starts.
+
+class RunHarness:
+    """A RunScreen with no child process and no look at this machine:
+    rs_preflight.check answers from `findings`, CommandRunner.start only
+    records the stage it was asked to launch."""
+
+    def __init__(self, monkeypatch, tmp_path):
+        from modules import rs_preflight
+        from wildscan import app as app_mod
+        self.rs_preflight = rs_preflight
+        self.app_mod = app_mod
+        self.results = tmp_path / "results"
+        self.findings = []
+        self.asked = []
+        self.started = []
+        self.real_check = rs_preflight.check
+        monkeypatch.setattr(rs_preflight, "check", self.check)
+        monkeypatch.setattr(
+            app_mod.CommandRunner, "start",
+            lambda runner, plan: self.started.append(plan.stage))
+
+    def finding(self, severity, code, subject="Preset.xml"):
+        return self.rs_preflight.Finding(
+            self.rs_preflight.TIER_PARAMS, severity, subject, code,
+            f"{code} on {subject}: a sentence long enough that the log "
+            "has to fold it before it reaches the part that matters, "
+            "which is the last one. Do the named thing next.")
+
+    def check(self, workflow=None, params=None, **kwargs):
+        self.asked.append(list(workflow))
+        return self.rs_preflight.Report(
+            operation="check", scope="workflow", workflows=tuple(workflow),
+            mode=kwargs["mode"], policy="auto", exe="C:/RS/RealityScan.exe",
+            install_dir="C:/RS", metadata_dir="C:/MD", build="2.2.0.119430",
+            params=(), findings=list(self.findings), pins=[],
+            stamp="2026-10-02_00-00-00")
+
+    def run(self, enabled, script=None):
+        """Open the portal, push a RunScreen for `enabled`, hand the
+        mounted screen to `script(pilot, screen)`; returns what the screen
+        showed when the script was done."""
+        shown = {}
+
+        async def drive():
+            app = self.app_mod.WildScanApp(str(self.results))
+            async with app.run_test(size=(140, 50)) as pilot:
+                await pilot.pause()
+                app.session.enabled = list(enabled)
+                screen = self.app_mod.RunScreen()
+                await app.push_screen(screen)
+                await pilot.pause()
+                if script is not None:
+                    await script(pilot, screen)
+                    await pilot.pause()
+                log = screen.query_one("#r-log")
+                # The log folds a finding over several lines; unfolded
+                # again here so a test can look for the whole sentence.
+                shown["log"] = " ".join(
+                    " ".join(strip.text for strip in log.lines).split())
+                shown["title"] = str(screen.query_one("#r-title").content)
+                shown["gate"] = str(screen.query_one("#r-gate").content)
+                button = screen.query_one("#r-continue")
+                shown["button"] = (str(button.label), button.disabled)
+                shown["current"] = screen.current
+                shown["step"] = str(screen.query_one("#r-step").content)
+                shown["hint"] = str(screen.query_one("#next-hint").content)
+                shown["buttons"] = {
+                    b: (str(screen.query_one(f"#{b}").label),
+                        screen.query_one(f"#{b}").disabled)
+                    for b in ("r-continue", "r-retry", "r-skip", "r-stop")}
+                shown["log_path"] = screen.log_path
+                shown["blocked"] = screen.preflight_blocked
+        asyncio.run(drive())
+        return shown
+
+
+@pytest.fixture
+def harness(monkeypatch, tmp_path, store):
+    return RunHarness(monkeypatch, tmp_path)
+
+
+def test_a_preflight_block_stops_the_run_on_the_run_screen(harness,
+                                                           preflight_on):
+    """The launchers would refuse the stage anyway - after whatever ran
+    before it. The screen says so before anything starts, with the whole
+    message (it ends with what to do) readable."""
+    block = harness.finding("BLOCK", "params-missing",
+                            "ModelExportParamsFBX_Parts.xml")
+    harness.findings = [block, harness.finding("WARN", "universe-missing")]
+
+    async def press_enter(pilot, screen):
+        await pilot.press("enter")
+
+    shown = harness.run(["align", "export"], press_enter)
+    assert harness.started == [], "a blocked run must start nothing"
+    assert shown["current"] == -1 and shown["blocked"]
+    assert "BLOCKED" in shown["title"]
+    assert "1 problem(s)" in shown["gate"]
+    assert "check again" in shown["gate"]
+    assert f"[BLOCK] params-xml {block.subject}: {block.message}" \
+        in shown["log"]
+    assert "[WARN] params-xml Preset.xml: universe-missing" in shown["log"]
+    # Runnable as printed: from the repo, with this interpreter (#27).
+    assert "Full report (run in a terminal):" in shown["log"]
+    assert f'cd /d "{harness.app_mod.REPO}" && "{sys.executable}" ' \
+        "-m modules.rs_preflight --check --workflow " \
+        "AlignZone.bat --workflow ExportDeliverables.bat" in shown["log"]
+    assert shown["button"] == ("Check again", False)
+    assert shown["step"].startswith("Step 1 of 6")
+    assert shown["hint"].startswith("What happens next:")
+    scope = ["AlignZone.bat", "ExportDeliverables.bat"]
+    assert harness.asked == [scope, scope], (
+        "enter on a blocked screen is a new check, never a way past it")
+
+
+def test_fixable_and_warnings_are_shown_and_the_run_proceeds(harness,
+                                                             preflight_on):
+    """FIXABLE is what the launchers' gate repairs before the stage
+    starts: shown, not a block."""
+    drift = harness.finding("FIXABLE", "params-drift",
+                            "Unwrapping_Simplified_4x8k.xml")
+    harness.findings = [drift, harness.finding("WARN", "universe-missing"),
+                        harness.finding("OK", "params", "Fine.xml")]
+    shown = harness.run(["merge", "model"])
+    assert harness.asked == [["MergeZoneComponents.bat", "GenerateModel.bat",
+                              "SaveProjectCopy.bat"]]
+    assert harness.started == ["Merge Components"]
+    assert shown["current"] == 0 and not shown["blocked"]
+    assert shown["title"].startswith("Stage 1 of 2")
+    assert shown["step"].startswith("Step 3 of 6 - Run")
+    assert shown["buttons"]["r-stop"] == ("Stop", False)
+    assert "preflight: OK (0 BLOCK, 1 FIXABLE, 1 WARN, 1 OK)" in shown["log"]
+    assert f"[FIXABLE] params-xml {drift.subject}: {drift.message}" \
+        in shown["log"]
+    assert "[WARN] params-xml Preset.xml: universe-missing" in shown["log"]
+    assert "Fine.xml" not in shown["log"], "OK findings are counted only"
+    assert shown["button"] == ("Continue", True)
+
+
+def test_a_blocked_run_starts_once_a_new_check_passes(harness, preflight_on):
+    harness.findings = [harness.finding("BLOCK", "never-launched")]
+
+    async def fix_then_continue(pilot, screen):
+        assert harness.started == []
+        harness.findings = []
+        await pilot.click("#r-continue")
+
+    shown = harness.run(["align"], fix_then_continue)
+    assert len(harness.asked) == 2
+    assert harness.started == ["RealityScan Alignment"]
+    assert not shown["blocked"] and shown["current"] == 0
+    assert shown["title"].startswith("Stage 1 of 1")
+    assert shown["gate"] == ""
+    assert shown["button"] == ("Continue", True)
+
+
+def test_a_disabled_stage_is_not_checked_on_the_run_screen(harness,
+                                                          preflight_on):
+    harness.run(["batch", "align"])
+    assert harness.asked == [["AlignZone.bat"]]
+    assert harness.started == ["Batch Directory + RealityScan Alignment"]
+
+
+def test_a_run_that_never_starts_realityscan_is_started_unasked(
+        harness, preflight_on):
+    harness.findings = [harness.finding("BLOCK", "realityscan-absent")]
+    shown = harness.run(["publish"])
+    assert harness.asked == []
+    assert harness.started == ["Publish (Cesium / Nira)"]
+    assert "preflight: not needed" in shown["log"]
+
+
+def test_the_run_screen_opens_on_a_machine_without_realityscan(
+        harness, monkeypatch, tmp_path, preflight_on):
+    """The REAL check against an executable that is not there (synthetic
+    registry, empty Metadata): a finding on the screen, not a traceback -
+    the portal has to stay usable where RealityScan cannot run."""
+    def absent(workflow=None, params=None, **kwargs):
+        return harness.real_check(
+            workflow, params, exe=str(tmp_path / "RealityScan.exe"),
+            metadata_dir=str(tmp_path / "no_metadata"),
+            registry_reader=lambda name: None, **kwargs)
+    monkeypatch.setattr(harness.rs_preflight, "check", absent)
+    harness.rs_preflight.clear_cache()
+    shown = harness.run(["align"])
+    harness.rs_preflight.clear_cache()
+    assert harness.started == []
+    assert shown["blocked"] and "BLOCKED" in shown["title"]
+    assert "preflight: REALITYSCAN ABSENT" in shown["log"]
+    assert "[BLOCK] install RealityScan.exe: " in shown["log"]
+    assert "Install RealityScan 2.2" in shown["log"]
+
+
+def test_a_bypassed_gate_is_said_on_the_run_screen(harness):
+    """RS_PREFLIGHT=off - the suite-wide setting, used here on purpose.
+    The launchers will not gate, so nothing is checked; the screen says
+    that instead of looking like a clean preflight, and the run starts."""
+    assert os.environ.get("RS_PREFLIGHT") == "off"
+    harness.findings = [harness.finding("BLOCK", "params-missing")]
+    shown = harness.run(["align"])
+    assert harness.asked == []
+    assert harness.started == ["RealityScan Alignment"]
+    assert "preflight: BYPASSED" in shown["log"]
+    assert "[WARN] gate RS_PREFLIGHT: RS_PREFLIGHT=off" in shown["log"]
+    assert "NOTHING was verified" in shown["log"]
+
+
+@pytest.mark.parametrize("code,says", [
+    (2, "the RealityScan preflight blocked it"),
+    (3, "RealityScan was not found"),
+    (4, "the RealityScan preflight was asked wrongly"),
+    (1, None), (5, None)])
+def test_a_stage_the_gate_refused_is_not_called_a_failed_stage(harness, code,
+                                                               says):
+    """main.py and the stage drivers exit 2, 3 or 4 when the preflight
+    refuses - at their start, or at a launch hours in - and 1 when a stage
+    ran and failed. One "Stage failed" for both sends the operator through
+    the output looking for a failure when nothing was started."""
+    from wildscan.runner import RunFinished
+
+    async def stage_exits(pilot, screen):
+        screen.on_run_finished(RunFinished(code))
+
+    shown = harness.run(["align"], stage_exits)
+    assert f"stage finished with exit code {code}" in shown["log"]
+    # Continue no longer exists on a failure: the three choices do.
+    assert shown["button"] == ("Continue", True)
+    assert shown["buttons"]["r-retry"] == ("Retry stage", False)
+    assert shown["buttons"]["r-skip"] == ("Skip stage", False)
+    assert shown["buttons"]["r-stop"] == ("Stop run", False)
+    assert "R - Retry stage: run this same stage again." in shown["gate"]
+    assert "later stages then run on this stage's missing output" \
+        in shown["gate"]
+    assert "X - Stop run: end the run here." in shown["gate"]
+    assert "Continue" not in shown["gate"]
+    assert "retry the NEXT" not in shown["gate"]
+    assert str(shown["log_path"]) in shown["gate"]
+    if says is None:
+        assert shown["gate"].startswith("FAILED - RealityScan Alignment "
+                                        f"ended with exit code {code}")
+    else:
+        assert shown["gate"].startswith("REFUSED - nothing ran")
+        assert f"exit code {code} means {says}" in shown["gate"]
+        assert "log above" in shown["gate"]
+    assert {code: reason for code, reason
+            in harness.app_mod.PREFLIGHT_REFUSALS.items()} == {
+        harness.rs_preflight.EXIT_BLOCKED:
+            "the RealityScan preflight blocked it",
+        harness.rs_preflight.EXIT_ABSENT: "RealityScan was not found",
+        harness.rs_preflight.EXIT_USAGE:
+            "the RealityScan preflight was asked wrongly"}
+
+
+# ------------------------------------------- run screen: failure and stop
+# UX audit 2026-10-06 #1-#4: a failure offers Retry (same stage) / Skip /
+# Stop, the end of the run counts failures, Stop asks first, and a launch
+# that fails says why and offers Try again.
+
+def _finish(code):
+    from wildscan.runner import RunFinished
+    return RunFinished(code)
+
+
+def test_retry_reruns_the_same_stage(harness):
+    async def fail_then_retry(pilot, screen):
+        screen.on_run_finished(_finish(1))
+        await pilot.press("r")
+
+    shown = harness.run(["merge", "model"], fail_then_retry)
+    assert harness.started == ["Merge Components", "Merge Components"]
+    assert shown["current"] == 0
+    assert shown["title"].startswith("Stage 1 of 2: Merge Components")
+
+
+def test_skip_advances_and_the_end_counts_the_failure(harness):
+    async def fail_skip_then_succeed(pilot, screen):
+        screen.on_run_finished(_finish(1))
+        await pilot.press("s")
+        screen.on_run_finished(_finish(0))
+
+    shown = harness.run(["merge", "model"], fail_skip_then_succeed)
+    assert harness.started == ["Merge Components", "Generate Models"]
+    assert "later stages run without its output" in shown["log"]
+    assert shown["title"] == "Finished with 1 failed / 0 skipped stages"
+    assert "FAILED (did not finish): Merge Components" in shown["gate"]
+    assert "Step 4 - Verify" in shown["gate"]
+
+
+def test_stop_at_the_failure_gate_ends_the_run(harness):
+    async def fail_then_stop(pilot, screen):
+        screen.on_run_finished(_finish(2))
+        await pilot.press("x")
+
+    shown = harness.run(["merge", "model"], fail_then_stop)
+    assert harness.started == ["Merge Components"]
+    assert shown["title"] == "Finished with 1 failed / 1 skipped stages"
+    assert "NOT RUN (skipped): Generate Models" in shown["gate"]
+    assert all(disabled for _, disabled in shown["buttons"].values())
+
+
+def test_green_only_when_every_stage_succeeded(harness):
+    seen = {}
+
+    async def both_succeed(pilot, screen):
+        screen.on_run_finished(_finish(0))
+        seen["gate"] = str(screen.query_one("#r-gate").content)
+        await pilot.press("enter")
+        screen.on_run_finished(_finish(0))
+        title = screen.query_one("#r-title").content
+        seen["styles"] = [str(span.style) for span in title.spans] + [
+            str(title.style)]
+
+    shown = harness.run(["merge", "model"], both_succeed)
+    assert "Press Enter to start the next stage: Generate Models" \
+        in seen["gate"]
+    assert shown["title"] == "All 2 stages finished"
+    assert harness.app_mod.OK in seen["styles"]
+    assert "Exit codes are not proof" in shown["gate"]
+
+
+def test_stop_asks_first_and_says_realityscan_keeps_working(harness,
+                                                            monkeypatch):
+    state = {"running": True, "terminated": 0}
+    monkeypatch.setattr(harness.app_mod.CommandRunner, "running",
+                        property(lambda runner: state["running"]))
+
+    def terminate(runner):
+        state["terminated"] += 1
+    monkeypatch.setattr(harness.app_mod.CommandRunner, "terminate",
+                        terminate)
+    seen = {}
+
+    async def stop_after_two_refusals(pilot, screen):
+        await pilot.press("x")
+        seen["question"] = str(screen.query_one("#r-gate").content)
+        await pilot.press("n")
+        seen["after_n"] = (state["terminated"],
+                           str(screen.query_one("#r-gate").content))
+        await pilot.press("x")
+        await pilot.press("enter")         # the default answer is N
+        seen["after_enter"] = state["terminated"]
+        await pilot.press("x")
+        await pilot.press("y")
+        seen["after_y"] = state["terminated"]
+        state["running"] = False
+        screen.on_run_finished(_finish(1))
+
+    shown = harness.run(["merge", "model"], stop_after_two_refusals)
+    assert seen["question"] == (
+        "Stop the run? RealityScan keeps working on its current command "
+        "until it finishes; nothing is saved by stopping. y/N")
+    assert seen["after_n"][0] == 0 and "Not stopped" in seen["after_n"][1]
+    assert seen["after_enter"] == 0
+    assert seen["after_y"] == 1
+    assert harness.started == ["Merge Components"]
+    assert shown["title"] == "Finished with 1 failed / 1 skipped stages"
+    assert "You stopped the run." in shown["gate"]
+    assert "nothing is saved by stopping" in shown["gate"]
+
+
+def test_a_launch_that_fails_says_why_and_offers_try_again(harness,
+                                                           monkeypatch):
+    calls = []
+
+    def start(runner, plan):
+        calls.append(plan.stage)
+        if len(calls) == 1:
+            raise OSError("[WinError 2] The system cannot find the file")
+        harness.started.append(plan.stage)
+    monkeypatch.setattr(harness.app_mod.CommandRunner, "start", start)
+    seen = {}
+
+    async def look_then_try_again(pilot, screen):
+        seen["gate"] = str(screen.query_one("#r-gate").content)
+        button = screen.query_one("#r-continue")
+        seen["button"] = (str(button.label), button.disabled)
+        await pilot.press("enter")
+
+    shown = harness.run(["merge"], look_then_try_again)
+    assert seen["gate"].startswith("FAILED TO START - Merge Components")
+    assert "Reason: [WinError 2]" in seen["gate"]
+    assert str(harness.app_mod.REPO) in seen["gate"]
+    assert "wildscan_run_" in seen["gate"]
+    assert seen["button"] == ("Try again", False)
+    assert harness.started == ["Merge Components"]
+    assert shown["gate"] == ""
+    saved = shown["log_path"].read_text(encoding="utf-8")
+    assert "Could not start Merge Components" in saved
+
+
+def test_steps_and_stage_mapping():
+    from wildscan import app as app_mod
+    assert app_mod.step_header(1).startswith("Step 1 of 6 - Preflight")
+    assert app_mod.step_header(6).startswith("Step 6 of 6 - Publish")
+    assert app_mod.stage_step("Export Deliverables") == 5
+    assert app_mod.stage_step("Publish (Cesium / Nira)") == 6
+    assert app_mod.stage_step("Merge Components") == 3
+
+
+def test_continue_automatically_is_a_switch(tmp_path, store):
+    from textual.widgets import Switch
+    from wildscan import app as app_mod
+    seen = {}
+
+    async def drive():
+        app = app_mod.WildScanApp(str(tmp_path / "results"))
+        async with app.run_test(size=(140, 50)) as pilot:
+            await pilot.pause()
+            app.session.enabled = ["merge"]
+            app.session.continue_automatically = True
+            app.questions = []
+            screen = app_mod.SummaryScreen()
+            await app.push_screen(screen)
+            await pilot.pause()
+            seen["value"] = screen.query_one("#sum-auto", Switch).value
+            seen["hint"] = str(screen.query_one("#next-hint").content)
+    asyncio.run(drive())
+    assert seen["value"] is True
+    assert seen["hint"].startswith("What happens next:")
+
+
+def test_tui_source_is_ascii_only():
+    """Repo rule: ASCII console strings (cp1252), the TUI included."""
+    root = os.path.join(os.path.dirname(__file__), "..", "wildscan")
+    for name in sorted(os.listdir(root)):
+        if name.endswith(".py"):
+            with open(os.path.join(root, name), "rb") as fh:
+                data = fh.read()
+            bad = [i for i, byte in enumerate(data) if byte > 127]
+            assert not bad, f"{name}: non-ASCII byte at offset {bad[0]}"
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))
+
+
+def test_blocked_preflight_ignores_retry_skip_stop_and_enter(harness,
+                                                             preflight_on):
+    """On a blocked run screen the only ways out are a new check or Esc
+    to Status: r, s and x start nothing, and Enter is a new check (which,
+    still blocked, starts nothing either)."""
+    harness.findings = [harness.finding("BLOCK", "params-missing")]
+
+    async def press_keys(pilot, screen):
+        assert screen.preflight_blocked
+        for key in ("r", "s", "x", "enter"):
+            await pilot.press(key)
+            await pilot.pause()
+            assert screen.preflight_blocked, f"{key} must not unblock"
+
+    shown = harness.run(["align"], press_keys)
+    assert harness.started == [], "no key may start a blocked run"
+    assert shown["blocked"] and shown["current"] == -1
+    assert "BLOCKED" in shown["title"]
+    assert "preflight: PARAMS MISSING" in shown["log"] or \
+        "[BLOCK] params-xml" in shown["log"]
+    assert shown["button"] == ("Check again", False)

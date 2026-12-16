@@ -1,6 +1,6 @@
 """Wild Technology brand tokens for WildScan.
 
-One place for every colour, glyph and the wordmark, so the app reads as one
+One place for every colour, glyph (ASCII only) and the wordmark, so the app reads as one
 system. Palette: abyssal navy field, bioluminescent teal primary, coral
 accent, sand for warm highlights - the expedition look, readable on any
 terminal that supports truecolor and degrading sanely on 256-colour.
@@ -22,12 +22,12 @@ WARN = "#FFC857"
 ERR = "#FF5D5D"
 
 # ------------------------------------------------------------------ glyphs
-GLYPH_DONE = "●"      # filled circle
-GLYPH_PARTIAL = "◑"   # half circle
-GLYPH_PENDING = "○"   # open circle
-GLYPH_BLOCKED = "■"   # square
-GLYPH_ARROW = "→"
-GLYPH_WAVE = "≈"
+GLYPH_DONE = "+"      # ASCII only (cp1252 consoles, log copies)
+GLYPH_PARTIAL = "~"
+GLYPH_PENDING = "."
+GLYPH_BLOCKED = "!"
+GLYPH_ARROW = "->"
+GLYPH_WAVE = "~"
 
 STATUS_GLYPH = {
     "done": GLYPH_DONE,
@@ -50,7 +50,7 @@ WORDMARK = r"""
     \_/\_/    |___| |_____||____/  |____/   \____|/_/   \_\ |_| \_|
 """.strip("\n")
 
-FOOTER_NOTE = "Wild Technology ≈ ocean exploration, open by default"
+FOOTER_NOTE = "Wild Technology - ocean exploration, open by default"
 
 # ------------------------------------------------------------- Textual CSS
 CSS = f"""

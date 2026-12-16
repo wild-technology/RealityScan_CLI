@@ -24,6 +24,30 @@ root, the RealityScan instance, the stage list and every pipeline answer,
 and its env pins RS_RUN_CHARTER + RS_NO_SETTINGS_INHERITANCE onto every
 child - so no stage can quietly answer itself from a previous campaign's
 rs_settings.json.
+
+The plan also carries the RealityScan PREFLIGHT for exactly the stages it
+runs (plan["preflight"]): modules.rs_preflight.check() over the union of
+the enabled stages' workflow scripts. A parseable argv says nothing about
+what RealityScan will READ - NA167 (2026-10-01) exported every
+deliverable in local coordinates off a preset nobody had opened, exit
+code 0 - so the verdict the launchers' gate will reach is taken here,
+read-only, before anyone starts a multi-hour stage.
+
+What --validate fails on is every line of plan["warnings"]; that has
+always been its contract (a rejected command, a dropped answer, an
+unsigned charter) and the preflight keeps it:
+
+    BLOCK    one line in plan["warnings"] per finding. The launchers will
+             refuse the run, so the plan is not runnable as written.
+    FIXABLE  listed under plan["preflight"] only. The launchers' gate
+             repairs it before the stage starts; it is not a block and
+             does not fail validation.
+    WARN     listed under plan["preflight"] only. A preflight WARN is
+             something the gate itself lets through (an owner GUI export
+             still outstanding, a staged export profile); failing on it
+             would turn --validate red on every machine until the last
+             dialog is exported, and a gate that is always red is a gate
+             everyone learns to ignore.
 """
 from __future__ import annotations
 
@@ -35,8 +59,11 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from .session import (ALL_STAGES, CHAIN_STAGES, MODULE_DISPLAY, Session,
-                      build_commands, default_session)
+from modules import rs_preflight
+
+from .session import (ALL_STAGES, CHAIN_STAGES, MODULE_DISPLAY,
+                      PreflightResult, Session, build_commands,
+                      default_session, run_preflight)
 
 SCHEMA = 1
 
@@ -168,6 +195,16 @@ def build_plan(session: Session, charter=None,
             + ", ".join(dropped)
             + " - check the flag names against `py -3.13 main.py --help`")
 
+    # Checked in the environment the RealityScan stages will run in (each
+    # command's env overlay, the charter's pins included), over the
+    # enabled stages only: a broken export preset must not fail the plan
+    # of a run that only aligns.
+    preflight = run_preflight(
+        session.enabled,
+        [cmd["env"] for cmd in commands if cmd["needs_realityscan"]])
+    warnings += ["preflight " + preflight.line(finding)
+                 for finding in preflight.blocks]
+
     return {
         "schema": SCHEMA,
         "generated": time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -176,6 +213,7 @@ def build_plan(session: Session, charter=None,
         "charter": str(charter.path) if charter is not None else None,
         "stages": list(session.enabled),
         "commands": commands,
+        "preflight": preflight.as_dict(),
         "warnings": warnings,
     }
 
@@ -199,10 +237,37 @@ def format_text(plan: dict) -> str:
             env = " ".join(f"{k}={v}" for k, v in sorted(cmd["env"].items()))
             lines.append(f"   env: {env}")
         lines.append("")
+    lines += _preflight_text(plan["preflight"]) + [""]
     if plan["warnings"]:
         lines.append("WARNINGS:")
         lines += [f"  ! {w}" for w in plan["warnings"]]
     return "\n".join(lines)
+
+
+def _preflight_text(preflight: dict) -> list[str]:
+    """The preflight section of the text plan: every finding exactly once.
+
+    FIXABLE and WARN are listed here. A BLOCK is NOT repeated: it is a
+    line under WARNINGS, the list that fails --validate, so the reader of
+    a failed validation finds every reason in one place.
+    """
+    lines = [f"PREFLIGHT: {preflight['summary']}"]
+    shown = [f for f in preflight["findings"]
+             if f["severity"] in (rs_preflight.FIXABLE, rs_preflight.WARN)]
+    # Repairs first: they are what the run will change on this machine.
+    shown.sort(key=lambda f: f["severity"] != rs_preflight.FIXABLE)
+    lines += [f"  {PreflightResult.line(f)}" for f in shown]
+    counts = preflight["counts"]
+    if counts[rs_preflight.FIXABLE]:
+        lines.append("  FIXABLE is not a block: the launchers' gate repairs "
+                     "it before the stage starts.")
+    if counts[rs_preflight.BLOCK]:
+        lines.append(f"  {counts[rs_preflight.BLOCK]} BLOCK finding(s) are "
+                     "listed under WARNINGS below: the launchers refuse "
+                     "the run until each is fixed.")
+    if preflight["checked"]:
+        lines.append(f"  full report: {preflight['command']}")
+    return lines
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -223,8 +288,11 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--out", default=None,
                         help="also write the JSON to this path")
     parser.add_argument("--validate", action="store_true",
-                        help="exit non-zero if any command would be "
-                             "rejected by main.py's parser")
+                        help="exit non-zero if the plan cannot run as "
+                             "written: a command main.py's parser would "
+                             "reject, any plan warning, or a RealityScan "
+                             "preflight BLOCK (FIXABLE and WARN preflight "
+                             "findings are listed and do not fail it)")
     args = parser.parse_args(argv)
 
     stages = [s.strip() for s in args.stages.split(",") if s.strip()]

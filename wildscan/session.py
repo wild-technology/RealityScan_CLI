@@ -9,7 +9,9 @@ The portal mirrors the flow the pipeline has had since RC_Main:
     4. parameter summary, then run - with gates between stages
 
 This file owns the non-UI halves: raw-data auto-detection, results-root
-structure, last-run persistence, the question list, and command assembly.
+structure, last-run persistence, the question list, command assembly, and
+the pre-run RealityScan preflight (which workflow scripts each enabled
+stage launches, and what modules.rs_preflight says about them).
 It is a PORTAL ONLY - the pipeline scripts are untouched, and chained
 modules run in a single main.py invocation exactly as they always have
 (the in-process hand-off between Batch Directory and Alignment IS the
@@ -26,6 +28,11 @@ import os
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+
+# Stdlib-only at import (its own contract: the hand-run .bat files call it
+# with whatever interpreter is on PATH), so the portal stays importable
+# and testable on a machine with no RealityScan and no extra packages.
+from modules import rs_preflight
 
 from .workspace import Workspace, _find_flight_logs
 
@@ -63,7 +70,7 @@ RESULTS_LAYOUT = [
     ("batched_images_by_zone/", "per-zone trees + batch_inputs.json"),
     ("aligned_components/", "per-zone .rsalign + identity manifests"),
     ("merged/", "merge attempts, assembly project, EVALUATION_READY"),
-    ("exports/", "OBJ/FBX/PLY deliverables per component"),
+    ("exports/", "OBJ/FBX/PLY/LAS deliverables per component"),
     ("logs/", "driver + resource logs"),
     ("RC_projects/", "dated project copies"),
 ]
@@ -688,9 +695,11 @@ def build_commands(session: Session) -> list[StageCommand]:
         # PIPE (WINDOWS TRAP 2026-08-07) - run_batch_script gives the .bat
         # a log file instead. Deliverable pinning (OBJ_NiraParts /
         # FBX_Parts / dense PLY) stays in ExportDeliverables.bat and its
-        # Metadata presets; the driver only carries the same three
-        # arguments the .bat has always taken.
+        # Metadata presets; the driver carries the three arguments the
+        # .bat has always taken, plus the FRAME (planned_export_frame): the
+        # driver refuses a georeferenced export with no CRS (2026-10-02).
         names_file = ws.exports / "components.names"
+        frame, frame_env = planned_export_frame(ws, session.enabled)
         commands.append(StageCommand(
             stage="Export Deliverables",
             argv=[sys.executable,
@@ -698,8 +707,9 @@ def build_commands(session: Session) -> list[StageCommand]:
                   "--project", str(ws.assembly_project() or ""),
                   "--exports", str(ws.exports),
                   "--names", str(names_file),
-                  "--log_dir", str(ws.root / "logs")],
-            env={"PYTHONIOENCODING": "utf-8", **rs_env},
+                  "--log_dir", str(ws.root / "logs"),
+                  *frame],
+            env={"PYTHONIOENCODING": "utf-8", **rs_env, **frame_env},
             needs_realityscan=True))
 
     if "publish" in session.enabled:
@@ -727,23 +737,307 @@ def build_commands(session: Session) -> list[StageCommand]:
     return commands
 
 
+# ---------------------------------------------------------------- preflight
+
+# Stage -> the workflow scripts it launches against RealityScan, named as
+# the rows of modules.rs_preflight.WORKFLOWS. () = the stage never starts
+# RealityScan. EVERY key of ALL_STAGES has a row on purpose: a stage that
+# is missing here would be planned and run with nothing checked for it,
+# and "nothing to report because nothing was looked at" is the failure
+# this table exists to remove (NA167, 2026-10-01: every deliverable went
+# out in local coordinates off an export preset nobody had read, exit
+# code 0). stage_workflows() refuses such a stage and
+# testing/test_wildscan_preflight.py fails on it.
+#
+# Derived by reading what each stage's command runs:
+#   align    main.py -> RealityScanAlignment -> AlignZone.bat (an
+#            RS_ALIGN_SCRIPT variant is resolved by rs_preflight itself)
+#   merge    merge_zones.py -> MergeZoneComponents.bat. Its GenerateModel
+#            launch sits behind --auto_model, which build_commands pins to
+#            false: modelling is the next stage, behind its own gate.
+#   model    run_models.py -> GenerateModel.bat per component, then one
+#            SaveProjectCopy.bat
+#   export   modules/export_deliverables.py -> ExportDeliverables.bat
+#   publish  publish_batch.py uploads files; RealityScan is not involved
+STAGE_WORKFLOWS: dict[str, tuple[str, ...]] = {
+    "extract": (),
+    "georeference": (),
+    "preprocess": (),
+    "batch": (),
+    "align": ("AlignZone.bat",),
+    "merge": ("MergeZoneComponents.bat",),
+    "model": ("GenerateModel.bat", "SaveProjectCopy.bat"),
+    "export": ("ExportDeliverables.bat",),
+    "publish": (),
+}
+
+# Every stage driver starts its own instance through run_batch_script, so
+# the check is made as the gate will make it for a boot. Whether
+# startRealityScan.bat ends up REUSING an instance that is already up is
+# not knowable at plan time; the launcher's own gate settles that.
+PREFLIGHT_MODE = "boot"
+
+# Set - or cleared - by merge_zones.py itself before every launch of
+# MergeZoneComponents.bat, with the params it generates for that attempt.
+# A value inherited from the shell is therefore never what the workflow
+# reads, and merge_zones.preflight takes it out of its own gate for that
+# reason. Left in here, a stale path from a hand-run of the .bat would
+# block a plan over a file the run never opens.
+DRIVER_SET_ENV = ("RS_MERGE_FLIGHT_LOG_PARAMS",)
+
+# Stage -> Metadata params files its DRIVER reads and gates, on top of what
+# the rows of its workflow scripts name. merge_zones.py generates each
+# attempt's flight-log params from one of these two templates - the frame
+# of the zone logs picks which - and hands the copy to
+# MergeZoneComponents.bat in RS_MERGE_FLIGHT_LOG_PARAMS (dropped above), so
+# the .bat's row names neither and merge_zones.preflight gates both. The
+# plan checked no params file at all for the merge stage: with a template
+# gone, `wildscan.plan --validate` passed a run that merge_zones.py then
+# refused in its first second (review 2026-10-02).
+STAGE_PARAMS: dict[str, tuple[str, ...]] = {
+    "merge": ("FlightLogParams.xml", "FlightLogParamsLocal.xml"),
+}
+
+
+def stage_workflows(enabled) -> dict[str, tuple[str, ...]]:
+    """{stage: its workflow scripts} for the ENABLED stages that launch
+    RealityScan, in pipeline order.
+
+    A disabled stage contributes nothing - a broken export preset must not
+    stop a run that only aligns - and a stage that never runs RealityScan
+    is left out, so an empty result means there is nothing to check.
+    """
+    out: dict[str, tuple[str, ...]] = {}
+    for key in ALL_STAGES:
+        if key not in enabled:
+            continue
+        if key not in STAGE_WORKFLOWS:
+            raise ValueError(
+                f"stage {key!r} has no row in STAGE_WORKFLOWS "
+                "(wildscan/session.py), so nothing says which workflow "
+                "scripts the preflight must check for it. Add the row - "
+                "() if the stage never runs RealityScan - before "
+                "planning it.")
+        if STAGE_WORKFLOWS[key]:
+            out[key] = tuple(STAGE_WORKFLOWS[key])
+    return out
+
+
+def stage_params(enabled) -> tuple[str, ...]:
+    """The STAGE_PARAMS files of the ENABLED stages that launch
+    RealityScan, as paths in rs_preflight's Metadata directory, pipeline
+    order, each once."""
+    out: list[str] = []
+    for key in stage_workflows(enabled):
+        for name in STAGE_PARAMS.get(key, ()):
+            path = os.path.join(rs_preflight.METADATA_DIR, name)
+            if path not in out:
+                out.append(path)
+    return tuple(out)
+
+
+def _ascii(text: str) -> str:
+    """Finding messages quote paths; the cp1252 console crashes on
+    anything that is not ASCII (CONTRIBUTING.md, Environment)."""
+    return text.encode("ascii", "backslashreplace").decode("ascii")
+
+
+@dataclass
+class PreflightResult:
+    """What modules.rs_preflight.check() established for ONE stage
+    selection - the form both the headless plan and the TUI show.
+
+    `findings` are rs_preflight's own rows (tier, severity, subject, code,
+    message), not a re-reading of them: BLOCK stops the run, FIXABLE is
+    repaired by the launchers' gate before the stage starts and is NOT a
+    block, WARN is said out loud, OK is counted.
+    """
+    stages: dict = field(default_factory=dict)     # stage -> workflows
+    params: tuple = ()         # the drivers' own params files (STAGE_PARAMS)
+    findings: list = field(default_factory=list)
+    checked: bool = False      # check() ran and answered
+    bypassed: bool = False     # RS_PREFLIGHT=off: nothing was verified
+    absent: bool = False       # no RealityScan.exe on this machine
+    mode: str = PREFLIGHT_MODE
+    policy: str | None = None
+    exe: str | None = None
+    build: str | None = None
+
+    @property
+    def workflows(self) -> tuple[str, ...]:
+        """The union the check was scoped to, pipeline order, each once."""
+        out: list[str] = []
+        for names in self.stages.values():
+            out += [name for name in names if name not in out]
+        return tuple(out)
+
+    def of(self, *severities: str) -> list[dict]:
+        return [f for f in self.findings if f["severity"] in severities]
+
+    @property
+    def blocks(self) -> list[dict]:
+        """The findings that stop the run."""
+        return self.of(rs_preflight.BLOCK)
+
+    @property
+    def blocked(self) -> bool:
+        return bool(self.blocks)
+
+    def counts(self) -> dict[str, int]:
+        return {severity: len(self.of(severity))
+                for severity in rs_preflight.SEVERITIES}
+
+    @property
+    def command(self) -> str | None:
+        """The command that prints the full report for this selection (OK
+        lines included); None when there is nothing to check."""
+        if not self.workflows:
+            return None
+        return ("python -m modules.rs_preflight --check"
+                + "".join(f" --workflow {name}" for name in self.workflows)
+                + "".join(f' --params "{path}"' for path in self.params))
+
+    def summary(self) -> str:
+        if not self.workflows:
+            return "not needed - no enabled stage runs RealityScan"
+        counts = self.counts()
+        if self.bypassed:
+            verdict = "BYPASSED"
+        elif self.blocked:
+            verdict = "REALITYSCAN ABSENT" if self.absent else "BLOCKED"
+        else:
+            verdict = "OK"
+        tally = ", ".join(f"{counts[severity]} {severity}" for severity in (
+            rs_preflight.BLOCK, rs_preflight.FIXABLE, rs_preflight.WARN,
+            rs_preflight.OK))
+        return (f"{verdict} ({tally}) for " + ", ".join(self.workflows))
+
+    @staticmethod
+    def line(finding: dict) -> str:
+        """One finding on one ASCII line, as the gate logs it."""
+        return _ascii(f"[{finding['severity']}] {finding['tier']} "
+                      f"{finding['subject']}: {finding['message']}")
+
+    def lines(self) -> list[tuple[str, str]]:
+        """(severity, line) for everything that is not OK - what stops the
+        run first, then what the gate repairs, then the warnings."""
+        return [(finding["severity"], self.line(finding))
+                for severity in (rs_preflight.BLOCK, rs_preflight.FIXABLE,
+                                 rs_preflight.WARN)
+                for finding in self.of(severity)]
+
+    def as_dict(self) -> dict:
+        return {
+            "checked": self.checked,
+            "bypassed": self.bypassed,
+            "blocked": self.blocked,
+            "absent": self.absent,
+            "stages": {stage: list(names)
+                       for stage, names in self.stages.items()},
+            "workflows": list(self.workflows),
+            "params": list(self.params),
+            "mode": self.mode,
+            "policy": self.policy,
+            "exe": self.exe,
+            "build": self.build,
+            "counts": self.counts(),
+            "summary": self.summary(),
+            "command": self.command,
+            "findings": [dict(f) for f in self.findings],
+        }
+
+
+def run_preflight(enabled, child_envs=(), *, check=None,
+                  environ=None) -> PreflightResult:
+    """rs_preflight.check() over the UNION of the enabled stages'
+    workflows. Read-only: check() never repairs, never writes a report.
+
+    The launchers gate - and repair - every execution for real; this is
+    the same verdict, taken before the first command starts, so a run that
+    is going to be refused at stage three is refused at the plan instead
+    of four hours in.
+
+    child_envs   the env overlay of each RealityScan command of the plan
+                 (StageCommand.env; the charter's pins in plan mode). The
+                 check reads the params overrides, RS_EXECUTABLE and the
+                 repair policy from what the CHILD will see: this
+                 process's environment with those overlays applied,
+                 less the variables a driver sets itself (DRIVER_SET_ENV).
+    check        rs_preflight.check, injectable so a test never reads the
+                 real registry, install or Metadata.
+
+    Never raises for the state of the machine. No RealityScan install is a
+    BLOCK finding (check() reports it), and a check that refuses to run -
+    an RS_PREFLIGHT_REPAIR value that is not a policy - is one too: the
+    launchers would refuse every stage for the same reason, and a
+    verdict that could not be reached must not read as a clean one.
+    RS_PREFLIGHT=off is the gate's one bypass; the children inherit it,
+    so nothing here would be enforced and nothing is checked - said as a
+    finding, the way the gate says it with a banner.
+    """
+    result = PreflightResult(stages=stage_workflows(enabled),
+                             params=stage_params(enabled))
+    if not result.workflows:
+        return result
+    env = dict(os.environ if environ is None else environ)
+    for overlay in child_envs:
+        env.update(overlay)
+    for name in DRIVER_SET_ENV:
+        env.pop(name, None)
+
+    def note(severity: str, subject: str, code: str, message: str) -> None:
+        result.findings.append({
+            "tier": rs_preflight.TIER_GATE, "severity": severity,
+            "subject": subject, "code": code, "message": message})
+
+    bypass = rs_preflight.BYPASS_ENV
+    # The gate's own definition of "bypassed", not a second spelling of
+    # it: a plan that read the switch differently from the launchers
+    # would promise a check that never runs, or the reverse.
+    if rs_preflight.bypassed(env):
+        result.bypassed = True
+        note(rs_preflight.WARN, bypass, "bypassed",
+             f"{bypass}=off: the launchers' preflight gate is bypassed for "
+             "every stage of this run, so NOTHING was verified - not the "
+             "RealityScan install, not the params files, not the install "
+             f"xml formats, not the app settings. Unset {bypass} to "
+             "restore it.")
+        return result
+    try:
+        # params None when no driver adds any. Passed params take the rows'
+        # argument-dependent files (AlignZone.bat's flight-log templates)
+        # out of scope, as for a launcher that knows its choice; the merge
+        # templates ARE those files, which
+        # testing/test_wildscan_preflight.py holds.
+        report = (check or rs_preflight.check)(
+            list(result.workflows), list(result.params) or None,
+            mode=PREFLIGHT_MODE, env=env)
+    except rs_preflight.PreflightError as exc:
+        note(rs_preflight.BLOCK, "rs_preflight.check", "check-refused",
+             f"{exc} The check could not be made, so nothing was verified; "
+             "the launchers refuse every stage for the same reason until "
+             "it is corrected.")
+        return result
+    result.checked = True
+    result.absent = bool(report.absent)
+    result.policy = report.policy
+    result.exe = report.exe
+    result.build = report.build
+    result.findings = [f.as_dict() for f in report.findings]
+    return result
+
+
 def workspace_flight_log(ws: Workspace) -> Path | None:
     """The workspace's zone-tagged flight log, or None for a local-frame
     campaign (no zone tag anywhere).
 
     The merge output is searched first: the exported components were built
-    against the merge's union log.
+    against the merge's union log. The rule lives in the export driver
+    (export_deliverables.workspace_flight_log), which reads it again at
+    launch; one definition, so the plan and the export cannot disagree.
     """
-    from modules.flight_logs import crs_for_flight_log  # noqa: PLC0415
-    candidates = list(_find_flight_logs(ws.raw_images)) or \
-        list(_find_flight_logs(ws.root))
-    merge = ws.latest_merge()
-    if merge:
-        candidates = sorted(merge.glob("flight_log*_UTM.txt")) + candidates
-    for path in candidates:
-        if crs_for_flight_log(str(path)):
-            return path
-    return None
+    from modules import export_deliverables  # noqa: PLC0415
+    return export_deliverables.workspace_flight_log(ws.root)
 
 
 def workspace_input_crs(ws: Workspace) -> str | None:
@@ -755,6 +1049,97 @@ def workspace_input_crs(ws: Workspace) -> str | None:
     from modules.flight_logs import crs_for_flight_log  # noqa: PLC0415
     log = workspace_flight_log(ws)
     return crs_for_flight_log(str(log)) if log else None
+
+
+# The export driver's frame flags (modules/export_deliverables.py). Every one
+# of them is replaced as a set by with_export_frame.
+EXPORT_FRAME_FLAGS = {"--crs": 1, "--flight-log": 1, "--local-frame": 0,
+                      "--frame-from-workspace": 1}
+
+
+def export_frame_args(ws: Workspace) -> list[str]:
+    """The frame of the export stage as the workspace says it NOW:
+    ``--crs <epsg> --flight-log <log>`` from its zone-tagged flight log,
+    or ``--local-frame`` when it has none - NEVER neither.
+
+    The export driver refuses a georeferenced export with no coordinate
+    system (2026-10-02: NA167 H2075 went out in the local frame under a
+    valid label, NA165 H2060 labelled 55N for a 2S dive), so a command
+    with neither flag is a stage that fails at launch. No tagged log is how
+    this planner has always told a local-frame campaign
+    (workspace_flight_log), and the flag says so on the gate screen
+    instead of leaving it to whatever RS_PROJECT_CRS a shell holds. The
+    rule is the driver's own (export_deliverables.workspace_frame_args).
+    """
+    from modules import export_deliverables  # noqa: PLC0415
+    return export_deliverables.workspace_frame_args(ws.root)
+
+
+def planned_export_frame(ws: Workspace, enabled
+                         ) -> tuple[list[str], dict[str, str]]:
+    """(frame flags, env overlay) of the export stage in a plan.
+
+    The frame is read now only when no enabled stage runs before the
+    export: then nothing in this plan can change it. Otherwise a stage
+    before it - georeference, merge - may write the zone-tagged flight log
+    after the plan is made, and a frame frozen now is --local-frame for a
+    dive that is georeferenced by the time it exports. The TUI re-read the
+    frame at launch (with_export_frame); the headless plan - the agent
+    lane's executable JSON - did not, and baked --local-frame and
+    RS_ALLOW_UNPINNED_CRS=1 into a georeferenced dive's export, which went
+    out local, verified as local, exit 0 (review 2026-10-02). So the plan
+    hands the driver the workspace (--frame-from-workspace) and the driver
+    reads the frame itself at launch, for every consumer.
+
+    The overlay is what the plan's preflight scopes the export profiles by
+    (export_frame_env): the georeferenced ones when the dive is
+    georeferenced now or a georeference stage will make it so, else the
+    local ones. The driver sets the variable itself at launch whatever the
+    overlay says.
+    """
+    now = export_frame_args(ws)
+    first = ALL_STAGES.index("export")
+    earlier = [key for key in ALL_STAGES[:first] if key in enabled]
+    if not earlier:
+        return now, export_frame_env(now)
+    georeferenced = "--crs" in now or "georeference" in enabled
+    return (["--frame-from-workspace", str(ws.root)],
+            {"RS_ALLOW_UNPINNED_CRS": "0" if georeferenced else "1"})
+
+
+def export_frame_env(frame_args: list[str]) -> dict[str, str]:
+    """RS_ALLOW_UNPINNED_CRS as the export driver will set it for these
+    flags ("1" local, "0" georeferenced), for the plan's preflight
+    (run_preflight reads the child overlays): rs_preflight picks the
+    profiles it checks for ExportDeliverables.bat by that variable, as
+    the script picks the presets it exports with. The driver sets or
+    clears it itself (export_deliverables.apply_frame) whatever this
+    says, so a value in the operator's shell cannot decide either."""
+    return {"RS_ALLOW_UNPINNED_CRS":
+            "1" if "--local-frame" in frame_args else "0"}
+
+
+def with_export_frame(argv: list[str], ws: Workspace) -> list[str]:
+    """``argv`` of the export stage with its frame flags re-resolved from
+    ``ws`` - for a launcher that re-reads the workspace just before the
+    stage starts, as it does for --project and --names.
+
+    The plan is built before any stage runs, and a run that georeferences
+    or merges writes its zone-tagged flight log AFTER that: the frame read
+    at plan time would be --local-frame for a dive that is georeferenced
+    by the time it exports.
+    """
+    out: list[str] = []
+    skip = 0
+    for arg in argv:
+        if skip:
+            skip -= 1
+            continue
+        if arg in EXPORT_FRAME_FLAGS:
+            skip = EXPORT_FRAME_FLAGS[arg]
+            continue
+        out.append(arg)
+    return out + export_frame_args(ws)
 
 
 def write_camera_records(session: Session) -> Path | None:

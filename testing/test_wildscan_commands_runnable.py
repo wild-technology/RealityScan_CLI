@@ -136,25 +136,59 @@ def test_every_stage_selection_produces_accepted_arguments(enabled, tmp_path):
         _parse_or_fail(cmd, list(enabled), label)
 
 
+# Runs main.py as __main__ in a real process, with its SettingsStore
+# pointed at a file the test owns. main.py persists what it parses to
+# rs_settings.json, and the default is the REPOSITORY's (testing.md: never
+# the default store); run straight, this test rewrote <repo>/rs_settings.json
+# on every suite run, so two runs in one tree interfered (review
+# 2026-10-02). argv: [settings file, main.py, main.py's own arguments...].
+_MAIN_WITH_SCRATCH_SETTINGS = (
+    'import runpy, sys\n'
+    f'sys.path.insert(0, {REPO_ROOT!r})\n'
+    'from module_base import settings_store\n'
+    'settings_store.DEFAULT_SETTINGS_PATH = sys.argv[1]\n'
+    'sys.argv = sys.argv[2:]\n'
+    "runpy.run_path(sys.argv[0], run_name='__main__')\n")
+
+
+def _file_state(path):
+    try:
+        with open(path, 'rb') as handle:
+            return os.stat(path).st_mtime_ns, handle.read()
+    except FileNotFoundError:
+        return None
+
+
 def test_the_real_process_accepts_the_generated_argv(tmp_path):
     """One end-to-end subprocess, so the in-process parser above is proved
     to be the one main.py actually uses. The run is expected to FAIL in
     module validation (the workspace is empty) - what must never appear is
-    argparse's 'unrecognized arguments'."""
+    argparse's 'unrecognized arguments'. And it writes nothing into the
+    checkout."""
     session = Session(expedition='NA167', dive='H2075',
                       results_root=str(tmp_path / 'ws'),
                       enabled=['georeference', 'preprocess', 'batch'],
                       answers=dict(FULL_ANSWERS))
     cmd = _chain_command(session)
+    assert os.path.samefile(cmd.argv[1], os.path.join(REPO_ROOT, 'main.py'))
     env = dict(os.environ)
     env.update(cmd.env)
     env['RS_NO_INTERACTIVE'] = '1'
-    proc = subprocess.run(cmd.argv, capture_output=True, text=True,
-                          stdin=subprocess.DEVNULL, cwd=REPO_ROOT, env=env,
-                          timeout=600)
+    repo_settings = os.path.join(REPO_ROOT, 'rs_settings.json')
+    before = _file_state(repo_settings)
+    argv = [cmd.argv[0], '-c', _MAIN_WITH_SCRATCH_SETTINGS,
+            str(tmp_path / 'rs_settings.json'), *cmd.argv[1:]]
+    proc = subprocess.run(argv, capture_output=True, text=True,
+                          stdin=subprocess.DEVNULL, cwd=str(tmp_path),
+                          env=env, timeout=600)
     combined = proc.stdout + proc.stderr
     assert 'unrecognized arguments' not in combined, combined[-500:]
     assert proc.returncode != 2, combined[-500:]
+    assert "No module named" not in combined, combined[-500:]
+    assert (tmp_path / 'rs_settings.json').is_file(), (
+        'main.py did not reach its settings: the process proved nothing')
+    assert _file_state(repo_settings) == before, (
+        'main.py wrote the repository rs_settings.json')
 
 
 def test_forced_model_flags_only_ride_with_align(tmp_path):
@@ -354,6 +388,11 @@ def test_the_export_command_is_re_resolved_at_launch_time():
     assert 'export_names_file' in body
     assert 'assembly_project' in body
     assert "'--project'" in body and "'--names'" in body
+    # ... and the FRAME, argv and env overlay alike: the zone-tagged flight
+    # log of a run from raw data is written after the plan is built, so the
+    # plan-time frame would export a georeferenced dive as local (step 6).
+    assert 'with_export_frame(cmd.argv, ws)' in body
+    assert 'export_frame_env(cmd.argv)' in body
 
     advance = _function(tree, '_advance', containing='self.runner.start')
     source = ast.unparse(advance)
