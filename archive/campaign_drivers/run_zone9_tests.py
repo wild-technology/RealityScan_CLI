@@ -1,3 +1,14 @@
+# ARCHIVED 2026-10-04 - owner answer 2026-10-04 ("yes": archive the other
+# one-off scripts, HANDOFF 2026-10-03 decision 10).
+# The 2026-07-21 zone_9 CLAHE A/B harness (03c8593..6069d95) behind the
+# preprocessing default in modules/preprocess_images: seed paths on
+# M:\NA173_H2103a, every run through AlignImagesFromFolder.bat (archived
+# to archive/legacy_scripts/), scored by counting XMP sidecars. Its plan,
+# testing/TEST_PLAN.md, stays in testing/. It imports
+# testing.preprocess_variants (archived beside it), so it will not run
+# unmodified from here. Nothing but run_tests.bat called it.
+# Everything below this header is the file as it left testing/, byte for
+# byte. FINDINGS 2026-10-04 [HARNESS].
 #!/usr/bin/env python3
 """Automated CLI test plan for the zone_9 dataset (see testing/TEST_PLAN.md).
 

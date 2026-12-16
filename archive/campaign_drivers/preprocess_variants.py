@@ -1,3 +1,10 @@
+# ARCHIVED 2026-10-04 - owner answer 2026-10-04 ("yes": archive the other
+# one-off scripts, HANDOFF 2026-10-03 decision 10).
+# The CLAHE / white-balance variant grid of run_zone9_tests.py (archived
+# beside it), its only importer. It re-imports the transforms from
+# modules/preprocess_images, now their one live home.
+# Everything below this header is the file as it left testing/, byte for
+# byte. FINDINGS 2026-10-04 [HARNESS].
 """Image preprocessing variants for reconstruction-success testing.
 
 Each variant is a dict of parameters; build_transform() turns it into a

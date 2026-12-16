@@ -1,3 +1,13 @@
+# ARCHIVED 2026-10-04 - owner answer 2026-10-04 ("yes": archive the other
+# one-off scripts, HANDOFF 2026-10-03 decision 10).
+# A live Cesium ion probe (95ef104, 2026-08-31): does ion honour a
+# below-ellipsoid position, and which axis is up. Settled: FINDINGS
+# [CESIUM] 2026-08-31 (h -512.46 read back exactly, ENU Z-up, asset
+# 5171554 kept). A re-run creates an asset on the owner's ion account
+# and needs the owner's token; from here its default staging is
+# archive/_probe_cesium/ (gitignored), so pass --staging.
+# Everything below this header is the file as it left testing/, byte for
+# byte. FINDINGS 2026-10-04 [HARNESS].
 #!/usr/bin/env python3
 """Probe: does Cesium ion honour a NEGATIVE (below-ellipsoid) position?
 

@@ -1,11 +1,13 @@
 """Pre-alignment image preprocessing for underwater imagery.
 
-Canonical implementation of the CLAHE / white-balance transforms; the
-testing variants (testing/preprocess_variants.py) import from here rather
-than maintaining their own copy.
+Canonical implementation of the CLAHE / white-balance transforms - the
+only one: the A/B variant grid imported them from here rather than keep
+its own copy (archive/campaign_drivers/preprocess_variants.py, archived
+2026-10-04 with its harness).
 
 Defaults (CLAHE clip 2.0, 8x8 tiles, no white balance) come from the
-2026-07-21 zone_9 A/B iteration (testing/run_zone9_tests.py phase 2):
+2026-07-21 zone_9 A/B iteration (run_zone9_tests.py phase 2, archived
+2026-10-04 to archive/campaign_drivers/):
 baseline registered 0/400 images (alignment produced no component at
 all), CLAHE 2.0/8x8 registered 59.8%, every neighboring clip/tile setting
 scored lower, and adding gray-world white balance dropped registration to

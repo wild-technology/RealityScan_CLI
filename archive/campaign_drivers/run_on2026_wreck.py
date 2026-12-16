@@ -1,3 +1,11 @@
+# ARCHIVED 2026-10-04 - owner answer 2026-10-04 ("yes": archive the other
+# one-off scripts, HANDOFF 2026-10-03 decision 10).
+# The first ON2026 wreck driver (902fcf7..e91e72b, 2026-08-03..08),
+# retired at import on 2026-08-08 (PRODUCT_READINESS must-fix 1; its
+# own RETIRED exit below) and superseded by run_on2026_run2.py, archived
+# beside it.
+# Everything below this header is the file as it left testing/, byte for
+# byte. FINDINGS 2026-10-04 [HARNESS].
 r"""Unattended ON2026 wreck driver: per-zone aligns, then cross-zone merge
 with auto-model (mesh+texture per surviving component).
 

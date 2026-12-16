@@ -1,3 +1,13 @@
+# ARCHIVED 2026-10-04 - owner answer 2026-10-04 ("yes": archive the other
+# one-off scripts, HANDOFF 2026-10-03 decision 10).
+# ON2026 run2, unattended per-feature delivery (e91e72b..4c081ed,
+# 2026-08-08..27): hardcoded M:\ON2026_run2 paths, its own -quit
+# subprocess and os.remove of markers (hard rules 1 and 4). Its stage-F
+# policy (the C-20260827-06 all-unassigned gate) moved into
+# modules/feature_merge.plan_features, with its tests, before the move;
+# this copy does not call it.
+# Everything below this header is the file as it left testing/, byte for
+# byte. FINDINGS 2026-10-04 [HARNESS].
 r"""ON2026 run2: unattended per-feature delivery from M:\ON2026_run2.
 
 Owner-authorized fully unattended 2026-08-08 (goal session: features.json

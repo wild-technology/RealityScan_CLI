@@ -1,3 +1,11 @@
+# ARCHIVED 2026-10-04 - owner answer 2026-10-04 ("yes": archive the other
+# one-off scripts, HANDOFF 2026-10-03 decision 10).
+# ON2026 run3, the pool-layout campaign from M:\ON2026_run3 (c062d12,
+# 2026-08-28); its align script lived outside the repo
+# (RS_ALIGN_SCRIPT). It stopped at its own fixture gate: FINDINGS
+# [ON2026] run3 fixture gate FIRED (2026-08-28). Nothing called it.
+# Everything below this header is the file as it left testing/, byte for
+# byte. FINDINGS 2026-10-04 [HARNESS].
 r"""ON2026 run3: owner-directed campaign from M:\ON2026_run3 (2026-08-28).
 
 Owner directives (all mandatory, charter: M:\ON2026_run3\RUN_CHARTER.md):

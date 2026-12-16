@@ -203,3 +203,62 @@ def plan_feature_merge(comps: list, ceiling: int) -> list:
         "feature boxes (move boundary zones to a neighbouring feature), or "
         "raise --max_scene_cameras deliberately (measured envelope: 34,105 "
         "cams = 262 GB peak; 43,847 cams = OOM at 319.5 GB).")
+
+
+def plan_features(components: list, nav: dict, boxes: list,
+                  default_feature: str, ceiling: int, *,
+                  confirmed: bool) -> tuple:
+    """(plans, unassigned): the per-feature merge plan for a set of zone
+    components, or a refusal.
+
+    This is the stage-F policy of the ON2026 run2 driver, moved here
+    2026-10-04 when that driver was archived
+    (archive/campaign_drivers/run_on2026_run2.py, its stage_features):
+    the gates are the planner's, so whichever driver plans next inherits
+    them instead of re-deriving them.
+
+    plans = {feature: {'components': [{key, rsalign, camera_count}, ...],
+                       'total_cameras': N, 'stages': len(merge plan)}}
+    for every feature that received at least one component; unassigned =
+    the component dicts with no nav extent ('extent' None), in input
+    order. Each of those is a finding the caller must report - it is
+    delivered under no feature, never folded into the default one.
+
+    Refuses with ValueError:
+    - an unconfirmed features.json (`confirmed`, from load_feature_boxes):
+      the feature geometry is the owner's scientific choice, not a tool
+      default;
+    - an empty component list: there is nothing to deliver;
+    - EVERY component without a nav extent: the nav keys match no
+      component member (a filename-vs-path mismatch, the wrong log), the
+      plan would be empty and a chain could reach DONE having delivered
+      nothing (C-20260827-06). A partly unassigned set is planned;
+    - a feature whose total exceeds the ceiling (plan_feature_merge).
+    """
+    if not confirmed:
+        raise ValueError(
+            "features.json is not confirmed - the feature boxes are an "
+            "owner gate; refusing to plan on unconfirmed geometry")
+    if not components:
+        raise ValueError(
+            "no aligned components to plan - refusing an empty feature plan")
+    assigned = assign_components(components, nav, boxes, default_feature)
+    unassigned = assigned.get("_unassigned", [])
+    if len(unassigned) == len(components):
+        raise ValueError(
+            f"ALL {len(components)} component(s) have no nav extent - nav "
+            "keys match no component member (filename-vs-path mismatch?); "
+            "refusing an empty feature plan (C-20260827-06)")
+    plans: dict = {}
+    for feature, members in assigned.items():
+        if feature == "_unassigned" or not members:
+            continue
+        stages = plan_feature_merge(members, ceiling)
+        plans[feature] = {
+            "components": [{k: c[k] for k in
+                            ("key", "rsalign", "camera_count")}
+                           for c in members],
+            "total_cameras": sum(c["camera_count"] for c in members),
+            "stages": len(stages),
+        }
+    return plans, unassigned

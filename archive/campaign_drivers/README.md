@@ -24,7 +24,47 @@ run unmodified.
 Line references are as of the 2026-08-07 archive commit; section titles
 are the stable pointers if lines drift.
 
-Not archived with these (deliberate): `testing/run_on2026_wreck.py`
-(owner decision pending), `testing/run_zone9_tests.py` (live harness),
-`testing/preprocess_variants.py` and `testing/scale_oracle.py` (live
-tooling), and all `testing/test_*.py`.
+Arrived 2026-10-03 (owner answer 2026-10-03: "If orphaned code or AI
+one-off run/patch, remove."), moved byte-identical from `testing/`:
+
+| Script | What it was for | Provenance (sections that cite it) |
+|---|---|---|
+| `run_workbench_night.py` | ON2026 overnight workbench seed-growth campaign (owner directive 2026-08-11; AI-written, commits 0c99eef..1e5f3ce, last 2026-08-12): census, second-largest deletion, yellow-tether orphan screen, orphan add, seed-growth passes, final merge, all through `NightGrow.bat` on the live GUI instance, then a headless twin. Hardcoded `M:\ON2026_run2` paths; it also delegated `-load` through its own `subprocess` calls (a second launch path, hard rule 1). The only caller of `NightGrow.bat` (in `../legacy_scripts/`), whose dispatch made seedpass / mergefinal report OK without aligning since ef4a331. | FINDINGS.md "[ON2026] 2026-08-12 - delegated COMPONENT ops silently no-op" (the campaign's own result: CLI component deletion does not persist); FINDINGS.md 2026-10-03 [HARNESS] (the dispatch defect and this archive). |
+| `yellow_filter.py` | Yellow-tether contamination score per image, written for the same campaign's orphan screen (its `--files` mode); run only by `run_workbench_night.py`. Analysis only, never touches an image. `results/yellow_sample600*.csv` (from `testing/results/`) are its 2026-08-11 calibration samples: the default band fires on quagga mussels, the tether-strict profile does not, and the positive side was never calibrated (its docstring). | Commit 0c99eef message; its own docstring. |
+
+Not archived with these (deliberate, as of 2026-10-03):
+`testing/run_on2026_wreck.py` (owner decision pending),
+`testing/run_zone9_tests.py` (live harness), `testing/preprocess_variants.py`
+and `testing/scale_oracle.py` (live tooling), and all `testing/test_*.py`.
+The first three arrived on 2026-10-04 (below); `testing/scale_oracle.py`
+(the shim `merge_zones.py` prints) and the `testing/test_*.py` suite stay.
+
+Arrived 2026-10-04 (owner answer 2026-10-04: "yes" to archiving the other
+one-off scripts, HANDOFF 2026-10-03 decision 10, the list of FINDINGS
+2026-10-03 [HARNESS] NightGrow archived). Moved from `testing/` by a plain
+file move, then given a `# ARCHIVED 2026-10-04` header (`::` for the
+`.bat`); everything below the header is byte-identical to the file that
+left `testing/`. The one live importer, `testing/test_feature_merge.py`
+(of `run_on2026_run2.stage_features`), was retargeted first: the stage-F
+policy now lives in `modules/feature_merge.plan_features`, and its three
+tests (plus the unconfirmed-file and empty-list refusals) hold the planner.
+None of these runs unmodified from here: each resolves its repo root one
+level up (`archive/`), `run_zone9_tests.py` imports
+`testing.preprocess_variants`, and the data paths are campaign drives.
+`testing/test_rs_preflight.py` holds each out of `testing/`. FINDINGS
+2026-10-04 [HARNESS].
+
+| Script | What it was for | Provenance (sections that cite it) |
+|---|---|---|
+| `run_on2026_run2.py` | ON2026 run2 unattended per-feature delivery from `M:\ON2026_run2` (zoning, colmap_studio pair repair, orientation A/B, per-zone aligns, `features.json` assignment under the 37,000-camera ceiling, merges, `ComputeModel.bat` -> `finish_model.py`, `DELIVERABLE_MANIFEST.json`); commits e91e72b..4c081ed (2026-08-08..27). Its own `-quit` subprocess and `os.remove` of markers (hard rules 1 and 4). | Commit 83339f7 (owner ceiling decision 34k -> 37k); FINDINGS `[ON2026] 2026-08-09` pause/flush/resume recovery; `docs/PRODUCT_READINESS.md` must-fix 1; C-20260827-06 (the all-unassigned gate, now `feature_merge.plan_features`). |
+| `run_on2026_run3.py` | ON2026 run3 pool-layout campaign from `M:\ON2026_run3` (c062d12, 2026-08-28): per-eye calibration via `-addImageWithCalibration` (`modules/calibration_sidecars`), Euler flight log, Brown3, per-zone aligns -> grow -> ceiling-honouring merges, no model stage; its align script lived outside the repo (`M:\ON2026_run3\_agent\tools\Run3PoolCalibAlign.bat`, via `RS_ALIGN_SCRIPT`). Stopped at its fixture gate. | FINDINGS `[ON2026] run3 campaign facts` and `[ON2026] run3 fixture gate FIRED` (2026-08-28). |
+| `run_on2026_union.py` | ON2026 union wave (owner directive 2026-08-09): hull + masts into one wreck scene, direct or pool path by measured commit limit, `ComputeModel.bat` -> `finish_model.py`, `UNION_MANIFEST.json`; hardcoded `M:\ON2026_run2`; own `-quit` subprocess. Its pool path aborted at `main.py`'s queueing guard. | FINDINGS `[ON2026] Pool-layout aligns were DEAD at the main.py layer; root cause of the 2026-08-09 union-wave abort` (2026-08-28); commits 30b53a2..eb7d6bd. |
+| `run_on2026_wreck.py` | The first ON2026 wreck driver (2026-08-03..08): per-zone aligns -> cross-zone merge -> monolith align -> `GenerateModel.bat`. Retired at import 2026-08-08 (its own `RETIRED` exit), superseded by `run_on2026_run2.py`. | `docs/PRODUCT_READINESS.md` must-fix 1; HANDOFF 2026-08-07. |
+| `run_calib_ladder.py` | ON2026 calibration ladder (owner directives 2026-08-08): cells A/B/C on `M:\ON2026_run2`, instance RS2, `M:\rs_cache_rs2`, each through `main.py` with `RS_ALIGN_SCRIPT=CalibCellAlign.bat` (in `../legacy_scripts/`). | FINDINGS `[ON2026] 2026-08-09 - calibration ladder VERDICT` (do not adopt); commits 0056fc4, 62617e3. |
+| `run_zone9_tests.py`, `run_tests.bat`, `preprocess_variants.py` | The 2026-07-21 zone_9 CLAHE A/B harness (seed paths on `M:\NA173_H2103a`), its one-click launcher, and its variant grid; every run through `AlignImagesFromFolder.bat` (in `../legacy_scripts/`), scored by counting XMP sidecars. Its result is the CLAHE 2.0/8x8 default in `modules/preprocess_images` (which owns the transforms the grid re-imported). The plan stays at `testing/TEST_PLAN.md`. | `testing/TEST_PLAN.md`; `docs/code-review-2026-07.md` "Preprocessing, measured then baked in"; rs-reference 04 (the grid and the table). |
+| `probe_cesium_depth.py` | Live Cesium ion probe (2026-08-31): does ion honour a negative (below-ellipsoid) `options.position`, and which axis is up. Settled: h -512.46 read back exactly, ENU Z-up order preserved, asset 5171554 kept. A re-run creates an asset on the owner's ion account and needs the owner's token; from here its default staging is `archive/_probe_cesium/` (still gitignored), so pass `--staging`. | FINDINGS `[CESIUM] 2026-08-31`; rs-reference 10 sec. 17.2.1; HANDOFF 2026-08-31. |
+
+After these moves `modules/feature_merge.py` and
+`modules/calibration_sidecars.py` have no production caller (run2 and run3
+were their only ones). Both are kept with their tests; whether to keep
+them is the owner's call.

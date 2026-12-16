@@ -1,3 +1,12 @@
+# ARCHIVED 2026-10-04 - owner answer 2026-10-04 ("yes": archive the other
+# one-off scripts, HANDOFF 2026-10-03 decision 10).
+# The ON2026 union wave (owner directive 2026-08-09; 30b53a2..eb7d6bd):
+# hull + masts into one wreck scene through ComputeModel.bat (kept in
+# RS_CLI/Scripts for now) and finish_model.py; own -quit subprocess
+# (hard rule 1). Its pool path aborted at main.py: FINDINGS [ON2026]
+# Pool-layout aligns were DEAD at the main.py layer (2026-08-28).
+# Everything below this header is the file as it left testing/, byte for
+# byte. FINDINGS 2026-10-04 [HARNESS].
 r"""ON2026 union wave: merge the masts into the hull -> ONE wreck scene
 -> model (owner directive 2026-08-09: "After hull merge, we need to
 also merge the masts into it. Take this to completion.").

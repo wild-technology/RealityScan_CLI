@@ -1,5 +1,13 @@
 # Test plan — zone_9 CLI validation + preprocessing iteration
 
+**ARCHIVED RUNNER (2026-10-04).** This plan ran once (2026-07-21; its result is
+the CLAHE default in `modules/preprocess_images`). Its runner -
+`run_tests.bat`, `run_zone9_tests.py`, `preprocess_variants.py` - is now in
+`archive/campaign_drivers/`, and `AlignImagesFromFolder.bat` in
+`archive/legacy_scripts/` (owner answer 2026-10-04; FINDINGS 2026-10-04
+[HARNESS]); none of them runs unmodified from there. The plan stays here as
+the citation target; the commands below are history.
+
 Target dataset: `C:\Users\jonat\Desktop\NA173_H2103a\batched_images_by_zone\zone_9`
 (4 cameras, flight log `.txt` in the zone root).
 

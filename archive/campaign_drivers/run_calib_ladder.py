@@ -1,3 +1,12 @@
+# ARCHIVED 2026-10-04 - owner answer 2026-10-04 ("yes": archive the other
+# one-off scripts, HANDOFF 2026-10-03 decision 10).
+# The ON2026 calibration ladder (0056fc4 / 62617e3, 2026-08-08):
+# hardcoded M:\ON2026_run2, instance RS2, M:\rs_cache_rs2; it ran
+# main.py with RS_ALIGN_SCRIPT=CalibCellAlign.bat (archived to
+# archive/legacy_scripts/). Closed by FINDINGS [ON2026] 2026-08-09
+# calibration ladder VERDICT. Nothing called it.
+# Everything below this header is the file as it left testing/, byte for
+# byte. FINDINGS 2026-10-04 [HARNESS].
 r"""ON2026 calibration ladder (owner directives 2026-08-08).
 
 Re-test of the calibration-prior question after the first cell was

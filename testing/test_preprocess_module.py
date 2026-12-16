@@ -28,15 +28,26 @@ import tempfile
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, REPO_ROOT)
 
-import cv2
-import numpy as np
+# Under pytest this file collects no tests (it is a hand-run functional script,
+# see Usage above); a box without OpenCV must not fail the whole collection.
+try:
+    import cv2
+    import numpy as np
+except ImportError:  # pragma: no cover - depends on the box
+    if 'pytest' in sys.modules:
+        import pytest
+        pytest.skip('OpenCV / numpy not installed; hand-run script only',
+                    allow_module_level=True)
+    raise
 
 from module_base.parameter import Parameter
 from module_base.settings_store import SettingsStore
 from modules.preprocess_images.preprocess_images import PreprocessImages, build_transform
 
-# Seed only - the dataset answer stored by run_zone9_tests wins when set
-# (repo hard rule 5: never hardcode data paths).
+# Seed only - the dataset answer stored by run_zone9_tests (archived
+# 2026-10-04 to archive/campaign_drivers/; its stored answer stays in the
+# 'zone9_test' settings section) wins when set (repo hard rule 5: never
+# hardcode data paths).
 DEFAULT_DATASET = r'M:\NA173_H2103a\batched_images_by_zone\zone_9'
 IMAGE_EXTENSIONS = ('.jpg', '.jpeg', '.png')
 PER_CAMERA = 20

@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from modules.feature_merge import (
     FeatureBox, assign_components, component_extent, load_feature_boxes,
-    load_nav_positions, plan_feature_merge)
+    load_nav_positions, plan_feature_merge, plan_features)
 
 NAV = {
     "L_a.jpg": (0.0, 0.0, -5.0), "R_a.jpg": (0.17, 0.0, -5.0),
@@ -157,68 +157,86 @@ def test_load_nav_positions_collision_raises_listing_both(tmp_path):
     assert r"M:\a\L_a.jpg" in msg and r"M:\b\L_a.jpg" in msg
 
 
-# --------------- stage F gate: ALL-unassigned must ABORT, not DONE
+# --------------- stage F gate: the planner REFUSES an all-unassigned set
+# The policy of testing/run_on2026_run2.stage_features, moved into
+# feature_merge.plan_features on 2026-10-04 when that driver was archived
+# (archive/campaign_drivers/); these three cases were the driver's and now
+# hold the planner, with the feature file and the nav log read back
+# through the module's own loaders.
 
-def _wire_driver(monkeypatch, tmp_path, members, nav_row_name):
-    """run_on2026_run2.stage_features against tmp fixtures: M:\\ paths,
-    the driver log, and component loading are all patched out."""
-    from testing import run_on2026_run2 as driver
+CEILING = 37000     # run2's merge ceiling (owner decision, commit 83339f7)
+
+
+def _plan_inputs(tmp_path, nav_row_name, confirmed=True):
+    """(boxes, default, confirmed, nav) from a tmp features.json (one
+    catch-all 'hull' box) and a one-row nav log, so an absolute-path row
+    still goes through load_nav_positions end to end."""
     features = tmp_path / "features.json"
     features.write_text(
-        '{"confirmed": true, "default_feature": "hull", '
-        '"features": [{"name": "hull"}]}', encoding="utf-8")
+        '{"confirmed": %s, "default_feature": "hull", '
+        '"features": [{"name": "hull"}]}'
+        % ("true" if confirmed else "false"), encoding="utf-8")
     nav = tmp_path / "flight_log_run2.txt"
     nav.write_text(f"filename;x;y;alt;acc\n{nav_row_name};1;2;3;0.02\n",
                    encoding="utf-8")
-    agent = tmp_path / "_agent"
-    agent.mkdir()
-    lines: list = []
-    monkeypatch.setattr(driver, "FEATURES_JSON", str(features))
-    monkeypatch.setattr(driver, "NAV", str(nav))
-    monkeypatch.setattr(driver, "AGENT", str(agent))
-    monkeypatch.setattr(driver, "log", lines.append)
-    monkeypatch.setattr(driver, "load_components",
-                        lambda: [_c("zone_1_c0", 10, members)])
-    return driver, agent, lines
+    boxes, default, ok = load_feature_boxes(str(features))
+    return boxes, default, ok, load_nav_positions(str(nav))
 
 
-def test_stage_features_aborts_when_every_component_is_unassigned(
-        monkeypatch, tmp_path):
+def test_plan_features_refuses_when_every_component_is_unassigned(tmp_path):
     """An all-unassigned assignment used to WARN per component and then
     write an EMPTY plan - the chain reached DONE having delivered
     nothing (C-20260827-06)."""
-    driver, agent, lines = _wire_driver(
-        monkeypatch, tmp_path, members=["img_9.jpg"],
-        nav_row_name="unrelated.jpg")
-    with pytest.raises(SystemExit):
-        driver.stage_features()
-    assert any("ABORT" in ln and "no nav extent" in ln for ln in lines), lines
-    assert not (agent / "features_plan.json").exists()
+    boxes, default, confirmed, nav = _plan_inputs(tmp_path, "unrelated.jpg")
+    with pytest.raises(ValueError, match="no nav extent") as refused:
+        plan_features([_c("zone_1_c0", 10, ["img_9.jpg"])], nav, boxes,
+                      default, CEILING, confirmed=confirmed)
+    assert "C-20260827-06" in str(refused.value)
 
 
-def test_stage_features_plans_from_an_absolute_path_nav_log(
-        monkeypatch, tmp_path):
+def test_plan_features_plans_from_an_absolute_path_nav_log(tmp_path):
     """The pool-layout campaign shape: nav rows carry the canonical
     absolute path, manifests carry basenames."""
-    driver, agent, _ = _wire_driver(
-        monkeypatch, tmp_path, members=["img_9.jpg"],
-        nav_row_name="M:\\pool\\cammid\\img_9.jpg")
-    plans = driver.stage_features()
-    assert plans["hull"]["total_cameras"] == 10
-    assert (agent / "features_plan.json").is_file()
+    boxes, default, confirmed, nav = _plan_inputs(
+        tmp_path, r"M:\pool\cammid\img_9.jpg")
+    plans, unassigned = plan_features(
+        [_c("zone_1_c0", 10, ["img_9.jpg"])], nav, boxes, default, CEILING,
+        confirmed=confirmed)
+    assert plans == {"hull": {
+        "components": [{"key": "zone_1_c0", "rsalign": "zone_1_c0.rsalign",
+                        "camera_count": 10}],
+        "total_cameras": 10, "stages": 1}}
+    assert unassigned == []
 
 
-def test_stage_features_survives_a_partially_unassigned_set(
-        monkeypatch, tmp_path):
+def test_plan_features_survives_a_partially_unassigned_set(tmp_path):
     """The gate fires only when EVERY component is unlocatable - a single
-    ghost component stays a per-component warning, not an abort."""
-    driver, agent, lines = _wire_driver(
-        monkeypatch, tmp_path, members=["img_9.jpg"],
-        nav_row_name="M:\\pool\\cammid\\img_9.jpg")
-    monkeypatch.setattr(driver, "load_components",
-                        lambda: [_c("zone_1_c0", 10, ["img_9.jpg"]),
-                                 _c("zone_2_c0", 5, ["ghost.jpg"])])
-    plans = driver.stage_features()
+    ghost component is returned for the caller to report, not an abort,
+    and is delivered under no feature."""
+    boxes, default, confirmed, nav = _plan_inputs(
+        tmp_path, r"M:\pool\cammid\img_9.jpg")
+    plans, unassigned = plan_features(
+        [_c("zone_1_c0", 10, ["img_9.jpg"]),
+         _c("zone_2_c0", 5, ["ghost.jpg"])],
+        nav, boxes, default, CEILING, confirmed=confirmed)
     assert plans["hull"]["total_cameras"] == 10
-    assert any("zone_2_c0" in ln and "no nav extent" in ln
-               for ln in lines), lines
+    assert [c["key"] for c in plans["hull"]["components"]] == ["zone_1_c0"]
+    assert [c["key"] for c in unassigned] == ["zone_2_c0"]
+    assert unassigned[0]["extent"] is None
+
+
+def test_plan_features_refuses_an_unconfirmed_feature_file(tmp_path):
+    """features.json "confirmed": false is an owner gate; the driver
+    refused before planning, and so does the planner now."""
+    boxes, default, confirmed, nav = _plan_inputs(
+        tmp_path, "img_9.jpg", confirmed=False)
+    assert confirmed is False
+    with pytest.raises(ValueError, match="not confirmed"):
+        plan_features([_c("zone_1_c0", 10, ["img_9.jpg"])], nav, boxes,
+                      default, CEILING, confirmed=confirmed)
+
+
+def test_plan_features_refuses_an_empty_component_list(tmp_path):
+    boxes, default, confirmed, nav = _plan_inputs(tmp_path, "img_9.jpg")
+    with pytest.raises(ValueError, match="no aligned components"):
+        plan_features([], nav, boxes, default, CEILING, confirmed=confirmed)
