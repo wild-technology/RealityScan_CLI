@@ -2,6 +2,23 @@
 
 ## 2026-12-16 - repository cleanup - read this first
 
+- **HISTORY WAS REWRITTEN AND FORCE-PUSHED (owner-approved, 2026-12-16).** Every branch and tag
+  on origin has new SHAs (main is now `35f06bd` before this entry); the assistant-tooling paths
+  were removed from all history, contributor attribution normalised, and the stale
+  agent-native-consolidation branch deleted. **Every other clone (other boxes, collaborators)
+  must re-clone, or `git fetch --force --prune --prune-tags origin` then
+  `git reset --hard origin/<branch>` after saving local work** - merging an old clone back
+  would reintroduce the old history.
+  - Pre-rewrite backup (all old refs plus the then-uncommitted tree):
+    `C:\Users\jonat\source\repos\_backup_RealityScan_CLI_2026-12-16\` (`all-refs.bundle`,
+    `tracked.diff`, `dirty-tree.tar`).
+  - GitHub keeps the pre-rewrite commits reachable through the merged pull requests' own refs
+    (`refs/pull/1/head`, `refs/pull/2/head`) and the PR description edit history; only GitHub
+    Support can purge those. The same old history also lives in the frozen predecessor repo
+    `wild-technology/RC_Main`.
+- Note for the open owner question on `GenerateModel.bat.before-7pass-adaptive` below:
+  `test_rs_preflight.py` pins that untracked file byte for byte, so a FRESH CLONE fails that one
+  test until the backup is removed and the test is changed to assert its absence.
 - Local work through 2026-12-09 is committed, in 6 commits: archive, pipeline, rig, wildscan,
   docs, logs. Nothing from that period is left uncommitted.
 - The December model recipe is committed: `GenerateModel.bat` step 7 simplifies in 70 % passes
