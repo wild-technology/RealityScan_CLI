@@ -32,7 +32,7 @@ class BatchDirectory(RSModule):
 
     def __init__(self, logger):
         super().__init__("Batch Directory", logger)
-        self.logger.info(f"Matplotlib {matplotlib.__version__}, Seaborn {sns.__version__}")
+        self.logger.debug(f"Matplotlib {matplotlib.__version__}, Seaborn {sns.__version__}")
         self.utm_zone_suffix = None
         # Last-entered run-time answers (zone sizes etc.) persist as the
         # next run's defaults, like every other prompt in the pipeline

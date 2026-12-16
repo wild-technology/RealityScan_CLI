@@ -1,3 +1,15 @@
+:: ARCHIVED 2026-10-04 - owner answer 2026-10-04 ("yes": archive the other
+:: one-off scripts, HANDOFF 2026-10-03 decision 10).
+:: The ON2026 calibration-ladder variant of AlignZone.bat (0056fc4,
+:: 2026-08-08), run only by testing/run_calib_ladder.py through
+:: RS_ALIGN_SCRIPT; that driver is archived in archive/campaign_drivers/.
+:: The ladder is closed: FINDINGS [ON2026] 2026-08-09 calibration ladder
+:: VERDICT (do not adopt); its groups mode was already a hard error. Its
+:: rs_preflight.WORKFLOWS row and the tests that ran it were removed with
+:: the move; the launch guard still refuses it by name. The body carries the
+:: 2026-10-02/03 ports (the gate, AlignZone all-keys loop).
+:: Everything below this header is the file as it left Scripts, byte for
+:: byte. FINDINGS 2026-10-04 [HARNESS].
 @echo off
 setlocal
 :: CALIBRATION-LADDER variant of AlignZone.bat (2026-08-08). Same
@@ -31,8 +43,11 @@ setlocal
 ::   %4 flight log params xml ("" ok)  %5 scene name  %6 min comp size
 
 echo Reading default variables
+:: Names this script to the preflight gate SetVariables.bat ends with, and
+:: carries the gate's verdict out (2 blocked, 3 RealityScan absent, 4 usage).
+set "RS_WORKFLOW=%~nx0"
 call "%~dp0SetVariables.bat"
-if errorlevel 1 exit /b 1
+if errorlevel 1 exit /b %errorlevel%
 set "AlignmentParams=%Metadata%\AlignmentParams.xml"
 if defined RS_ALIGN_PARAMS if not "%RS_ALIGN_PARAMS%" == "" set "AlignmentParams=%RS_ALIGN_PARAMS%"
 
@@ -65,7 +80,7 @@ echo Min Component Size: %min_component_size%
 echo Calibration Mode: [%RS_CALIB_MODE%]
 
 echo Starting RealityScan
-call "%~dp0startRealityScan.bat"
+call "%~dp0startRealityScan.bat" gated
 if errorlevel 1 exit /b 1
 
 echo Creating new scene
@@ -98,15 +113,46 @@ goto :fail
 :groupsDone
 
 echo Applying alignment settings from AlignmentParams.xml
-:: -align takes NO parameters in RealityScan 2.x; apply sfm*/lis* keys
-:: via -set first (FIFO before the queued align). Zero applied settings
-:: is a hard failure - see AlignZone.bat (audit 2026-08-07).
+:: -align takes NO parameters in RealityScan 2.x (a params xml passed to
+:: it is silently ignored), so every key goes in via -set first.
+:: Delegated commands queue FIFO, so the sets execute before the align;
+:: they are instant and need no completion wait.
+::
+:: EVERY entry is applied: this is AlignZone.bat's settings loop, ported
+:: line for line (owner decision 2026-10-03, conservative accuracies:
+:: the accuracies an align runs with come from the params file, never
+:: from whatever the instance holds). The sfm*/lis* filter this script
+:: carried until then dropped the 7 keys RealityScan's settings exporter
+:: writes under obfuscated ids - s235l s236l s237l (camera prior X/Y/Z
+:: accuracy), s251l s252l s253l (control point X/Y/Z), s254l (defined
+:: distance), rs-reference 03 sec. 4.4 - so every calibration cell
+:: applied 28 of the 35 settings and took those accuracies from the
+:: instance, while the header promised AlignZone's settings application
+:: (FINDINGS 2026-10-02 [PREFLIGHT], the defect FINDINGS [NA168]
+:: 2026-08-15 fixed in AlignZone.bat only).
+::
+:: AlignZone's exclusions, for AlignZone's reasons (its comment has the
+:: measurements): the KEY gates the line, never token 1 - the angle
+:: bracket in token 1 is a cmd redirection and echoing it lost all 35
+:: settings; a key starts with a letter, which rejects the brace-led
+:: GUID of the Configuration header; the value is not empty; an app* key
+:: is REFUSED (application-wide, persists into the owner's GUI session),
+:: never skipped; and ZERO applied settings is a hard failure (audit
+:: 2026-08-07). testing\test_align_all_keys.py holds this loop to
+:: AlignZone's, byte for byte, and runs it under cmd over the shipped file.
 set /a applied_settings=0
 for /f usebackq^ tokens^=2^,4^ delims^=^" %%A in ("%AlignmentParams%") do (
-    echo %%A| %SystemRoot%\System32\findstr.exe /b /c:"sfm" /c:"lis" >nul
-    if not errorlevel 1 (
-        %RealityScan% -delegateTo %RS_INSTANCE% -set "%%A=%%B"
-        set /a applied_settings+=1
+    if not "%%B" == "" (
+        echo %%A| %SystemRoot%\System32\findstr.exe /b /r "[a-zA-Z]" >nul
+        if not errorlevel 1 (
+            echo %%A| %SystemRoot%\System32\findstr.exe /b /c:"app" >nul
+            if not errorlevel 1 (
+                echo ERROR: app-global key "%%A" found in the params file
+                goto :appGlobalKey
+            )
+            %RealityScan% -delegateTo %RS_INSTANCE% -set "%%A=%%B"
+            set /a applied_settings+=1
+        )
     )
 )
 if %applied_settings% EQU 0 goto :noSettings
@@ -158,10 +204,20 @@ echo Shutting down RealityScan instance %RS_INSTANCE% - NO save after identity l
 %RealityScan% -delegateTo %RS_INSTANCE% -quit
 exit /b 0
 
+:appGlobalKey
+echo ERROR: %AlignmentParams% names an app-global (app*) setting.
+echo   app* keys are application-wide: they persist into the user's own
+echo   RealityScan GUI session, so they need per-instance approval
+echo   (docs/AGENT_OPERATIONS.md rule 9). Set them deliberately in this
+echo   workflow - appIncSubdirs is, for -addFolder - not through the
+echo   params file.
+goto :fail
+
 :noSettings
 echo ERROR: ZERO alignment settings were applied from %AlignmentParams%.
-echo   The file exists but no sfm*/lis* key/value pair could be parsed from it.
-echo   Aligning on instance defaults is not reproducible - see this file header.
+echo   The file exists but no "entry key=... value=..." pair could be
+echo   parsed from it. The params file is authoritative for what it
+echo   names - applying none of it is not reproducible; see AlignZone.bat.
 goto :fail
 
 :fail

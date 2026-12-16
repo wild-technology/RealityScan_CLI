@@ -43,6 +43,20 @@ from modules import export_deliverables  # noqa: E402
 from modules.workspace_census import (MODEL_REPORT_NAMES, Workspace,  # noqa: E402
                                       _records)
 
+
+@pytest.fixture(autouse=True)
+def _export_frame_env(monkeypatch):
+    """The export drivers set RS_PROJECT_CRS / RS_ALLOW_UNPINNED_CRS in
+    os.environ for their child, and RS_ALLOW_UNPINNED_CRS changes what the
+    export census expects (no las/ in the local frame). Set-then-delete
+    registers both, so what one test's driver leaves is undone before the
+    next test reads the census."""
+    for name in ('RS_PROJECT_CRS', 'RS_ALLOW_UNPINNED_CRS',
+                 'RS_EXPORT_SKIP_PLY'):
+        monkeypatch.setenv(name, 'x')
+        monkeypatch.delenv(name)
+
+
 MERGE_REPORT = {
     'input_scales': {},
     'assembly': {'workflow_success': True},
@@ -293,6 +307,10 @@ def _finish_model_run(tmp_path, monkeypatch, produce):
         lambda self, *a, **k: WorkflowResult(True, 0, 'log.txt', '', [], 1.0))
     monkeypatch.setattr(finish_model, 'SettingsStore', lambda *a, **k: _Store())
     monkeypatch.setattr(finish_model, 'realityscan_env', lambda store: {})
+    # The census is the subject here; the export oracle that runs after it
+    # is held by testing/test_export_wiring.py.
+    monkeypatch.setattr(finish_model, 'verify_folder',
+                        lambda *a, **k: {'ok': True, 'blocks': []})
     monkeypatch.setattr(sys, 'argv',
                         ['finish_model.py', '--outdir', str(outdir),
                          '--instance', 'RS1'])
@@ -323,17 +341,17 @@ def test_finish_model_accepts_a_real_deliverable(tmp_path, monkeypatch):
 
 def test_export_postcondition_names_the_missing_folders(tmp_path):
     names = ['zone_1_c0', 'zone_2_c0']
-    for kind in ('obj', 'fbx', 'ply'):
+    for kind in ('obj', 'fbx', 'ply', 'las'):
         d = tmp_path / 'zone_1_c0' / kind
         d.mkdir(parents=True)
         (d / f'zone_1_c0.{kind}').write_bytes(b'x')
     missing = export_deliverables.missing_exports(str(tmp_path), names)
-    assert sorted(missing) == ['zone_2_c0/fbx', 'zone_2_c0/obj',
-                               'zone_2_c0/ply']
+    assert sorted(missing) == ['zone_2_c0/fbx', 'zone_2_c0/las',
+                               'zone_2_c0/obj', 'zone_2_c0/ply']
 
 
 def test_export_postcondition_rejects_an_empty_file(tmp_path):
-    for kind in ('obj', 'fbx', 'ply'):
+    for kind in ('obj', 'fbx', 'ply', 'las'):
         d = tmp_path / 'c0' / kind
         d.mkdir(parents=True)
         (d / f'c0.{kind}').write_bytes(b'' if kind == 'ply' else b'x')
@@ -360,20 +378,29 @@ def _export_driver_run(tmp_path, monkeypatch, produce):
     names.write_text('c0\n', encoding='utf-8')
     exports = tmp_path / 'exports'
     exports.mkdir()
-    if produce:
-        for kind in export_deliverables.EXPORT_KINDS:
-            d = exports / 'c0' / kind
-            d.mkdir(parents=True)
-            (d / f'c0.{kind}').write_bytes(b'x')
 
-    monkeypatch.setattr(export_deliverables, 'run_export',
-                        lambda *a, **k: WorkflowResult(True, 0, 'log.txt',
-                                                       '', [], 1.0))
+    def run_export(*args, **kwargs):
+        # The deliverables appear DURING the run, as the workflow writes
+        # them: the driver refuses format folders that already hold files
+        # before it starts (existing_exports, review 2026-10-02).
+        if produce:
+            for kind in export_deliverables.EXPORT_KINDS:
+                d = exports / 'c0' / kind
+                d.mkdir(parents=True)
+                (d / f'c0.{kind}').write_bytes(b'x')
+        return WorkflowResult(True, 0, 'log.txt', '', [], 1.0)
+
+    monkeypatch.setattr(export_deliverables, 'run_export', run_export)
     monkeypatch.setattr(export_deliverables, 'SettingsStore',
                         lambda *a, **k: _Store())
+    # The census is the subject here; the export oracle that runs after it
+    # is held by testing/test_export_wiring.py.
+    monkeypatch.setattr(export_deliverables, 'verify_deliverables',
+                        lambda *a, **k: [])
     monkeypatch.setattr(sys, 'argv',
                         ['export_deliverables.py', '--project', str(project),
-                         '--exports', str(exports), '--names', str(names)])
+                         '--exports', str(exports), '--names', str(names),
+                         '--crs', 'epsg:32653'])
     return export_deliverables.main()
 
 

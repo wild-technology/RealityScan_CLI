@@ -1,0 +1,379 @@
+<PreflightManifest>
+  <!-- WHICH PRESET IS CHECKED AGAINST WHAT. Read by modules/rs_preflight.py
+       before every RealityScan execution; one <preset> row per file in
+       Metadata.
+
+       WHY THIS EXISTS. A params xml governs ONLY the keys it names: every
+       key it leaves out keeps whatever value the project or the registry
+       happens to hold, with exit code 0. The NA167 exports went out in
+       local coordinates that way (2026-10-01), and the MaxTexturesCount
+       texture presets set unwrap keys only, so every txt* setting fell
+       through to the instance. A preset is therefore compared with the
+       UNIVERSE of its dialog: the complete key set, as the owner's GUI
+       export of that dialog wrote it.
+
+       THE UNIVERSES are the other files in this directory, named
+       <panel>_<style>.xml and committed VERBATIM from the GUI export.
+       They are per STYLE on purpose: unwrapStyle=AdaptiveTexelSize and
+       unwrapStyle=MaxTexturesCount do not have the same keys, and a key
+       set of one style is never appended to a preset of another. A row
+       whose universe file is not here yet gets ONE warning that names the
+       export still owed, and its completeness is not checked - it is
+       never inferred from another style.
+
+       A NEW CASE is two steps: drop the GUI export in here as
+       <panel>_<style>.xml, and add one row below.
+
+       ROW ATTRIBUTES
+         file    the preset's file name in Metadata
+         panel   export | unwrap | texture | simplify (the dialog)
+         style   the dialog's style; with panel it names the universe
+         rules   strict  a missing universe key BLOCKS; <require> values
+                         are enforced and a drifted one is rewritten
+                 legacy  a missing universe key is a warning only (the
+                         ModelToFinal / run_decimate presets, kept as run)
+                 export  an export profile, deliverable or deliberately
+                         local: coordinate type, completeness and
+                         <require> values are governed by
+                         rs_preflight.EXPORT_PROFILE_SEVERITY (BLOCK since
+                         the export-frame probe, FINDINGS 2026-10-02); a
+                         drifted type or <require> is rewritten
+         frame   export rows only: the MvsExportcoordinatesystemtype the
+                 profile must carry. 0 Grid plane (local), 1 Project
+                 output, 2 Shifted project output; 3 (legacy Same as XMP)
+                 is refused in every preset.
+       <require key= value=/> pins one value. Only values that are an
+       owner decision or define what the preset IS are pinned: every
+       <require> is a value the gate REWRITES when it drifts, so a row
+       that pinned every key would undo any deliberate edit to the file.
+       Values compare as RealityScan reads them (true = 0x1 = -1,
+       1 = 1.0), so a re-export that respells a value is not drift. -->
+
+  <!-- GenerateModel.bat: the production recipe. -->
+  <preset file="Texturing_AdaptiveTexel_8k.xml" panel="texture" style="AdaptiveTexelSize" rules="strict">
+    <require key="unwrapStyle" value="AdaptiveTexelSize"/>
+    <!-- 8192, not 16384: high-poly source texturing stays at 8K until a
+         one-component A/B shows 16K does not worsen the texturing stalls
+         (owner decision 2026-10-02). -->
+    <require key="unwrapMaxTexResolution" value="8192"/>
+    <require key="unwrapGutter" value="2"/>
+    <require key="chartDefragment" value="true"/>
+    <!-- The owner's GUI value (texture_AdaptiveTexelSize.xml); the preset
+         carried true (owner decision 2026-10-02). -->
+    <require key="txtFillInUncoloredParts" value="false"/>
+  </preset>
+  <preset file="Texturing_AdaptiveTexel_8k_downscale4.xml" panel="texture" style="AdaptiveTexelSize" rules="strict">
+    <require key="unwrapStyle" value="AdaptiveTexelSize"/>
+    <require key="unwrapMaxTexResolution" value="8192"/>
+    <require key="unwrapGutter" value="2"/>
+    <require key="chartDefragment" value="true"/>
+    <require key="txtFillInUncoloredParts" value="false"/>
+    <!-- What makes this the downscale-4 variant: NA167 079, 089, 106 and
+         108 only textured at 4x image downscale. -->
+    <require key="txtImageDownscaleColor" value="4"/>
+    <require key="txtImageDownscaleTexture" value="4"/>
+  </preset>
+  <preset file="SimplifyNoise_Params.xml" panel="simplify" style="Relative" rules="strict">
+    <require key="mvsFltSimplificationType" value="1"/>
+    <require key="mvsFltTargetTrisCountRel" value="70"/>
+  </preset>
+  <preset file="SimplifySmooth_80per_Params.xml" panel="simplify" style="Relative" rules="strict">
+    <require key="mvsFltSimplificationType" value="1"/>
+    <!-- run_decimate.PASS_RATIO (0.80) predicts the pass count from this
+         value; a different target here makes every budget wrong. -->
+    <require key="mvsFltTargetTrisCountRel" value="80"/>
+  </preset>
+  <!-- GenerateModel.bat step 7 since 2026-12-09 (owner: iterative 70 percent
+       simplification down to 10 M triangles). The loop measures the model
+       before every pass; the 70 percent preset is the pass, the absolute
+       one is the last pass, taken when a 70 percent pass would land under
+       the target. GenerateModel.bat simplify_target must equal the
+       absolute value pinned here. -->
+  <preset file="SimplifySmooth_70per_Params.xml" panel="simplify" style="Relative" rules="strict">
+    <require key="mvsFltSimplificationType" value="1"/>
+    <require key="mvsFltTargetTrisCountRel" value="70"/>
+  </preset>
+  <preset file="SimplifySmooth_10M_Params.xml" panel="simplify" style="Absolute" rules="strict">
+    <require key="mvsFltSimplificationType" value="0"/>
+    <require key="mvsFltTargetTrisCountAbs" value="10000000"/>
+  </preset>
+  <!-- The DELIVERABLE unwrap: 16K pages, owner decision 2026-10-02 (16K
+       per Nira). The 8k file below with that one value changed. Its
+       large-triangle threshold is the owner's GUI value 400; Nira says
+       250, and the owner kept 400 and declined 250 at the
+       owner sign-off 2026-10-03 (FINDINGS 2026-10-03, owner decisions). -->
+  <preset file="Unwrapping_Simplified_AdaptiveTexel_16k.xml" panel="unwrap" style="AdaptiveTexelSize" rules="strict">
+    <require key="unwrapStyle" value="AdaptiveTexelSize"/>
+    <require key="unwrapMaxTexResolution" value="16384"/>
+    <require key="unwrapGutter" value="2"/>
+    <require key="chartDefragment" value="true"/>
+  </preset>
+  <!-- REFERENCE ONLY since 2026-10-02: the deliverable unwrap until the 16K
+       one replaced it in GenerateModel.bat and in the NA167 campaign
+       driver (_run/model_sweep.py), and the file the 16K one is derived
+       from (testing/test_export_presets.py holds the two together). No
+       script or driver passes it now. The row stays so that a caller that
+       does pass it is checked strictly. -->
+  <preset file="Unwrapping_Simplified_AdaptiveTexel_8k.xml" panel="unwrap" style="AdaptiveTexelSize" rules="strict">
+    <require key="unwrapStyle" value="AdaptiveTexelSize"/>
+    <require key="unwrapMaxTexResolution" value="8192"/>
+    <require key="unwrapGutter" value="2"/>
+    <require key="chartDefragment" value="true"/>
+  </preset>
+  <!-- The fallback for meshes AdaptiveTexelSize rejects (0x83000003 on
+       NA167 077 and NA165 c5): the unwrap of every deliverable such a mesh
+       yields. Also ModelToFinal's 4x8k unwrap. -->
+  <preset file="Unwrapping_Simplified_4x8k.xml" panel="unwrap" style="MaxTexturesCount" rules="strict">
+    <require key="unwrapStyle" value="MaxTexturesCount"/>
+    <require key="unwrapMaximalTexCount" value="4"/>
+    <require key="unwrapMaxTexResolution" value="8192"/>
+    <!-- 400, matching the adaptive unwrap (plan sec. 3); the file carried
+         10, which strips triangles the adaptive profile keeps. Nira says
+         250; the owner kept 400 and declined 250 at the
+         owner sign-off 2026-10-03. -->
+    <require key="unwrapLargeTriangleRemovalThr" value="400"/>
+    <require key="chartDefragment" value="true"/>
+  </preset>
+
+  <!-- ExportDeliverables.bat, georeferenced (RS_ALLOW_UNPINNED_CRS not
+       1): the deliverable profiles. What each <require> holds
+       was settled by the export-frame probe (FINDINGS 2026-10-02):
+         rotation 0 0 0 and Custom   under type 2 a rotation permutes the
+                                     offset matrix and writes ~9.7 M
+                                     vertices. Forced by the probe; a
+                                     deviation from the owner's Unity,
+                                     Unreal export (-90 -90 0), accepted
+                                     at the owner sign-off 2026-10-03
+         scale 1 1 1                 the offset in the .rsInfo is in
+                                     metres of the CRS
+         move 0 0 0                  every export on record echoes
+                                     settingsAnchor 0 0 0; what a move does
+                                     to a shifted export is unobserved, and
+                                     the export oracle refuses a non-zero
+                                     one on types 1 and 2
+         MvsMeshExportInfoFile       the .rsInfo is the only record of a
+                                     type 2 offset (not even the FBX
+                                     carries it) and of what the export did
+         normals and the three       echo layer type 1 colour, 2 normal
+         layer keys                  map, 5 unwrap page: colour only. The
+                                     unwrap layer off deviates from the
+                                     owner's export (on), accepted at the
+                                     owner sign-off 2026-10-03. Off was
+                                     seen on OBJ only; the FBX writer's
+                                     response is not yet observed (the
+                                     oracle warns there)
+         MvsMeshExportTileType 0     UDIM off (2 writes *.1001.jpg);
+                                     accepted at the
+                                     owner sign-off 2026-10-03
+         number format 2 (OBJ)       6 decimals, the owner's GUI value,
+                                     accepted as Nira's Decimal 6 (trimmed)
+                                     at the owner sign-off 2026-10-03 (2
+                                     and 3 both write 6 decimals)
+         by parts                    one file and one .rsInfo per part
+       FBX, PLY and LAS name no number format: binary formats, and that
+       key exists in the OBJ dialog only.
+       THE OWNER SIGN-OFFS, GIVEN 2026-10-03 (FINDINGS 2026-10-03, owner
+       decisions; until then listed here as still owed): accepted as
+       recommended, rotation -90 -90 to 0, UDIM to off, unwrap layer off,
+       the number format 2; the large-triangle threshold stays the owner's
+       (238 in the texture presets, 400 in the unwrap ones) and Nira's 250
+       is declined. Each file that carries one says so. A pinned value
+       changes only on probe evidence or a new owner decision. -->
+  <preset file="ModelExportParamsOBJ_NiraParts.xml" panel="export" style="OBJ" rules="export" frame="2">
+    <require key="MvsExportRotationX" value="0.0"/>
+    <require key="MvsExportRotationY" value="0.0"/>
+    <require key="MvsExportRotationZ" value="0.0"/>
+    <require key="MvsExportScaleX" value="1.0"/>
+    <require key="MvsExportScaleY" value="1.0"/>
+    <require key="MvsExportScaleZ" value="1.0"/>
+    <require key="MvsExportMoveX" value="0.0"/>
+    <require key="MvsExportMoveY" value="0.0"/>
+    <require key="MvsExportMoveZ" value="0.0"/>
+    <require key="MvsExportTransformationPreset" value="Custom"/>
+    <require key="MvsMeshExportByParts" value="true"/>
+    <require key="MvsMeshExportNormals" value="false"/>
+    <require key="MvsMeshExportTexturing_Color8_0" value="true"/>
+    <require key="MvsMeshExportTexturing_Normal_0" value="false"/>
+    <require key="MvsMeshExportTexturing_Unwrap_0" value="false"/>
+    <require key="MvsMeshExportNumberFormat" value="2"/>
+    <require key="MvsMeshExportTileType" value="0"/>
+    <require key="MvsMeshExportInfoFile" value="true"/>
+  </preset>
+  <preset file="ModelExportParamsFBX_Parts.xml" panel="export" style="FBX" rules="export" frame="2">
+    <require key="MvsExportRotationX" value="0.0"/>
+    <require key="MvsExportRotationY" value="0.0"/>
+    <require key="MvsExportRotationZ" value="0.0"/>
+    <require key="MvsExportScaleX" value="1.0"/>
+    <require key="MvsExportScaleY" value="1.0"/>
+    <require key="MvsExportScaleZ" value="1.0"/>
+    <require key="MvsExportMoveX" value="0.0"/>
+    <require key="MvsExportMoveY" value="0.0"/>
+    <require key="MvsExportMoveZ" value="0.0"/>
+    <require key="MvsExportTransformationPreset" value="Custom"/>
+    <require key="MvsMeshExportByParts" value="true"/>
+    <require key="MvsMeshExportNormals" value="false"/>
+    <require key="MvsMeshExportTexturing_Color8_0" value="true"/>
+    <require key="MvsMeshExportTexturing_Normal_0" value="false"/>
+    <require key="MvsMeshExportTexturing_Unwrap_0" value="false"/>
+    <require key="MvsMeshExportTileType" value="0"/>
+    <require key="MvsMeshExportInfoFile" value="true"/>
+  </preset>
+  <!-- Type 2, not 1: PLY stores float32, which at UTM magnitude keeps
+       ~0.06 m to ~1 m of resolution. Coloured: the point of the deliverable. -->
+  <preset file="ModelExportParamsPLY_DensePoints.xml" panel="export" style="PLY" rules="export" frame="2">
+    <require key="MvsExportRotationX" value="0.0"/>
+    <require key="MvsExportRotationY" value="0.0"/>
+    <require key="MvsExportRotationZ" value="0.0"/>
+    <require key="MvsExportScaleX" value="1.0"/>
+    <require key="MvsExportScaleY" value="1.0"/>
+    <require key="MvsExportScaleZ" value="1.0"/>
+    <require key="MvsExportMoveX" value="0.0"/>
+    <require key="MvsExportMoveY" value="0.0"/>
+    <require key="MvsExportMoveZ" value="0.0"/>
+    <require key="MvsExportTransformationPreset" value="Custom"/>
+    <require key="MvsMeshExportByParts" value="false"/>
+    <require key="MvsMeshExportColors" value="true"/>
+    <require key="MvsMeshExportInfoFile" value="true"/>
+    <require key="MvsMeshExportTexturing_Color8_0" value="false"/>
+    <require key="MvsMeshExportTexturing_Normal_0" value="false"/>
+    <require key="MvsMeshExportTexturing_Unwrap_0" value="false"/>
+  </preset>
+  <!-- Type 1, not 2: a LAS reader takes the coordinates from the file and
+       never opens the .rsInfo; LAS integer records keep full precision. -->
+  <preset file="ModelExportParamsLAS_ProjectOutput.xml" panel="export" style="LAS" rules="export" frame="1">
+    <require key="MvsExportRotationX" value="0.0"/>
+    <require key="MvsExportRotationY" value="0.0"/>
+    <require key="MvsExportRotationZ" value="0.0"/>
+    <require key="MvsExportScaleX" value="1.0"/>
+    <require key="MvsExportScaleY" value="1.0"/>
+    <require key="MvsExportScaleZ" value="1.0"/>
+    <require key="MvsExportMoveX" value="0.0"/>
+    <require key="MvsExportMoveY" value="0.0"/>
+    <require key="MvsExportMoveZ" value="0.0"/>
+    <require key="MvsExportTransformationPreset" value="Custom"/>
+    <require key="MvsMeshExportByParts" value="false"/>
+    <require key="MvsMeshExportColors" value="true"/>
+    <require key="MvsMeshExportInfoFile" value="true"/>
+    <require key="MvsMeshExportTexturing_Color8_0" value="false"/>
+    <require key="MvsMeshExportTexturing_Normal_0" value="false"/>
+    <require key="MvsMeshExportTexturing_Unwrap_0" value="false"/>
+  </preset>
+
+  <!-- ExportDeliverables.bat under the local frame (RS_ALLOW_UNPINNED_CRS=1,
+       a campaign with no georeference): the same three profiles at type 0.
+       Not publishable - every publisher refuses a type 0 export. No LAS in
+       the local frame: its coordinates would mean nothing to a reader. -->
+  <preset file="ModelExportParamsLocal_OBJ_Parts.xml" panel="export" style="OBJ" rules="export" frame="0">
+    <require key="MvsExportRotationX" value="0.0"/>
+    <require key="MvsExportRotationY" value="0.0"/>
+    <require key="MvsExportRotationZ" value="0.0"/>
+    <require key="MvsExportScaleX" value="1.0"/>
+    <require key="MvsExportScaleY" value="1.0"/>
+    <require key="MvsExportScaleZ" value="1.0"/>
+    <require key="MvsExportMoveX" value="0.0"/>
+    <require key="MvsExportMoveY" value="0.0"/>
+    <require key="MvsExportMoveZ" value="0.0"/>
+    <require key="MvsExportTransformationPreset" value="Custom"/>
+    <require key="MvsMeshExportByParts" value="true"/>
+    <require key="MvsMeshExportNormals" value="false"/>
+    <require key="MvsMeshExportTexturing_Color8_0" value="true"/>
+    <require key="MvsMeshExportTexturing_Normal_0" value="false"/>
+    <require key="MvsMeshExportTexturing_Unwrap_0" value="false"/>
+    <require key="MvsMeshExportNumberFormat" value="2"/>
+    <require key="MvsMeshExportTileType" value="0"/>
+    <require key="MvsMeshExportInfoFile" value="true"/>
+  </preset>
+  <preset file="ModelExportParamsLocal_FBX_Parts.xml" panel="export" style="FBX" rules="export" frame="0">
+    <require key="MvsExportRotationX" value="0.0"/>
+    <require key="MvsExportRotationY" value="0.0"/>
+    <require key="MvsExportRotationZ" value="0.0"/>
+    <require key="MvsExportScaleX" value="1.0"/>
+    <require key="MvsExportScaleY" value="1.0"/>
+    <require key="MvsExportScaleZ" value="1.0"/>
+    <require key="MvsExportMoveX" value="0.0"/>
+    <require key="MvsExportMoveY" value="0.0"/>
+    <require key="MvsExportMoveZ" value="0.0"/>
+    <require key="MvsExportTransformationPreset" value="Custom"/>
+    <require key="MvsMeshExportByParts" value="true"/>
+    <require key="MvsMeshExportNormals" value="false"/>
+    <require key="MvsMeshExportTexturing_Color8_0" value="true"/>
+    <require key="MvsMeshExportTexturing_Normal_0" value="false"/>
+    <require key="MvsMeshExportTexturing_Unwrap_0" value="false"/>
+    <require key="MvsMeshExportTileType" value="0"/>
+    <require key="MvsMeshExportInfoFile" value="true"/>
+  </preset>
+  <preset file="ModelExportParamsLocal_PLY_DensePoints.xml" panel="export" style="PLY" rules="export" frame="0">
+    <require key="MvsExportRotationX" value="0.0"/>
+    <require key="MvsExportRotationY" value="0.0"/>
+    <require key="MvsExportRotationZ" value="0.0"/>
+    <require key="MvsExportScaleX" value="1.0"/>
+    <require key="MvsExportScaleY" value="1.0"/>
+    <require key="MvsExportScaleZ" value="1.0"/>
+    <require key="MvsExportMoveX" value="0.0"/>
+    <require key="MvsExportMoveY" value="0.0"/>
+    <require key="MvsExportMoveZ" value="0.0"/>
+    <require key="MvsExportTransformationPreset" value="Custom"/>
+    <require key="MvsMeshExportByParts" value="false"/>
+    <require key="MvsMeshExportColors" value="true"/>
+    <require key="MvsMeshExportInfoFile" value="true"/>
+    <require key="MvsMeshExportTexturing_Color8_0" value="false"/>
+    <require key="MvsMeshExportTexturing_Normal_0" value="false"/>
+    <require key="MvsMeshExportTexturing_Unwrap_0" value="false"/>
+  </preset>
+
+  <!-- run_decimate.py: the Cesium mesh, one OBJ, georeferenced by default;
+       ModelExportParamsObj_Metric.xml (below) when the campaign is
+       deliberately local. -->
+  <preset file="ModelExportParamsObj_MetricShifted.xml" panel="export" style="OBJ" rules="export" frame="2">
+    <require key="MvsExportRotationX" value="0.0"/>
+    <require key="MvsExportRotationY" value="0.0"/>
+    <require key="MvsExportRotationZ" value="0.0"/>
+    <require key="MvsExportScaleX" value="1.0"/>
+    <require key="MvsExportScaleY" value="1.0"/>
+    <require key="MvsExportScaleZ" value="1.0"/>
+    <require key="MvsExportMoveX" value="0.0"/>
+    <require key="MvsExportMoveY" value="0.0"/>
+    <require key="MvsExportMoveZ" value="0.0"/>
+    <require key="MvsExportTransformationPreset" value="Custom"/>
+    <require key="MvsMeshExportByParts" value="false"/>
+    <require key="MvsMeshExportNormals" value="false"/>
+    <require key="MvsMeshExportTexturing_Color8_0" value="true"/>
+    <require key="MvsMeshExportTexturing_Normal_0" value="false"/>
+    <require key="MvsMeshExportTexturing_Unwrap_0" value="false"/>
+    <require key="MvsMeshExportNumberFormat" value="2"/>
+    <require key="MvsMeshExportTileType" value="0"/>
+    <require key="MvsMeshExportInfoFile" value="true"/>
+  </preset>
+
+  <!-- The legacy LOCAL OBJ presets (ModelToFinal.bat obj / objmetric,
+       run_decimate.py under the local frame): kept as they have been run,
+       completed against export_OBJ.xml, and held to type 0 - a type that
+       drifted would be a georeferenced-looking export nothing checks. -->
+  <preset file="ModelExportParamsObj.xml" panel="export" style="OBJ" rules="export" frame="0"/>
+  <preset file="ModelExportParamsObj_Metric.xml" panel="export" style="OBJ" rules="export" frame="0"/>
+
+  <!-- ModelToFinal.bat, run_decimate.py, AlignImagesFromFolder.bat (ARCHIVED
+       2026-10-04, archive/legacy_scripts/): kept as they have been run. Existence, parse and completeness only. -->
+  <preset file="Texturing_HighPolyTexture.xml" panel="texture" style="MaxTexturesCount" rules="legacy"/>
+  <preset file="Texturing_SimplifiedTexture.xml" panel="texture" style="MaxTexturesCount" rules="legacy"/>
+  <preset file="Texturing_MaxTextureCount1_8k.xml" panel="texture" style="MaxTexturesCount" rules="legacy"/>
+  <preset file="Texturing_MaxTextureCount4_8k.xml" panel="texture" style="MaxTexturesCount" rules="legacy"/>
+  <preset file="Texturing_MaxTextureCount1_16k.xml" panel="texture" style="MaxTexturesCount" rules="legacy"/>
+  <preset file="Texturing_FixedTexelSize100perQuality.xml" panel="texture" style="FixedTexelSize" rules="legacy"/>
+  <preset file="Texturing_FixedTexelSize50perQuality.xml" panel="texture" style="FixedTexelSize" rules="legacy"/>
+  <preset file="Texturing_AdaptiveTexel_4k.xml" panel="texture" style="AdaptiveTexelSize" rules="legacy"/>
+  <preset file="Unwrapping_AdaptiveTexel_4k.xml" panel="unwrap" style="AdaptiveTexelSize" rules="legacy"/>
+  <preset file="Unwrapping_MaxCount4_4k.xml" panel="unwrap" style="MaxTexturesCount" rules="legacy"/>
+  <preset file="Unwrapping_Simplified.xml" panel="unwrap" style="MaxTexturesCount" rules="legacy"/>
+  <preset file="SimplifyAutomationParams.xml" panel="simplify" style="Relative" rules="legacy"/>
+  <preset file="ModelExportParamsFBX_U1V1_material.xml" panel="export" style="FBX" rules="legacy">
+    <require key="MvsMeshExportTexturing_Color8_0" value="true"/>
+    <require key="MvsMeshExportTexturing_Normal_0" value="true"/>
+    <require key="MvsMeshExportTexturing_Unwrap_0" value="false"/>
+  </preset>
+  <preset file="ModelExportParamsGLB.xml" panel="export" style="GLB" rules="legacy">
+    <require key="MvsMeshExportTexturing_Color8_0" value="true"/>
+    <require key="MvsMeshExportTexturing_Normal_0" value="false"/>
+    <require key="MvsMeshExportTexturing_Unwrap_0" value="false"/>
+  </preset>
+</PreflightManifest>

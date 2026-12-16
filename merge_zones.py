@@ -68,6 +68,7 @@ from module_base.settings_store import SettingsStore, realityscan_env
 from modules import camera_registry
 from modules import component_analysis
 from modules import component_manifest
+from modules import rs_preflight
 from modules import scale_oracle
 from modules.flight_logs import (assert_one_zone,
                                  utm_zone_from_flight_log_name,
@@ -78,6 +79,13 @@ from modules.realityscan_interface.realityscan_cli import (
 
 COMPONENT_EXTENSIONS = ('.rsalign', '.rcalign')
 IMAGE_EXTENSIONS = ('.jpg', '.jpeg', '.png', '.heif')
+
+# The template each union flight-log params file is generated from, by
+# the frame of the zone logs (build_union_flight_log). Named once so the
+# preflight gate verifies the very files the generator copies from.
+UTM_FLIGHT_LOG_TEMPLATE = os.path.join(METADATA_DIR, 'FlightLogParams.xml')
+LOCAL_FLIGHT_LOG_TEMPLATE = os.path.join(METADATA_DIR,
+                                         'FlightLogParamsLocal.xml')
 
 # Escalation ladder - one variable per rung. Order is revisited by the
 # D7 probe verdict (testing/MERGE_TEST_PLAN.md "D7 probe wave"): if
@@ -691,12 +699,12 @@ def build_union_flight_log(images_root: str, output_dir: str, logger,
 
     if local_frame:
         params_path = write_flight_log_params(
-            os.path.join(METADATA_DIR, 'FlightLogParamsLocal.xml'),
+            LOCAL_FLIGHT_LOG_TEMPLATE,
             os.path.join(output_dir, 'FlightLogParams_local.xml'),
             frame='local_euclidean')
     else:
         params_path = write_flight_log_params(
-            os.path.join(METADATA_DIR, 'FlightLogParams.xml'),
+            UTM_FLIGHT_LOG_TEMPLATE,
             os.path.join(output_dir, f'FlightLogParams_{zone}{band}.xml'),
             zone, band)
     logger.info('flight log%s: %d rows -> %s', suffix, len(rows), union_path)
@@ -1228,7 +1236,32 @@ def load_resumable_clusters(output_dir, fingerprint, logger) -> dict:
     return out
 
 
-def main() -> int:
+def preflight(workflow: str, params: list[str] | None, logger) -> None:
+    """Gate one workflow this run will boot, before it does.
+
+    A cross-zone merge costs hours per cluster (NA165/H2063 was a 12 h
+    run), and what it depends on in RealityScan - the flight-log format
+    GUID in the install's flightlogs.xml, the params templates, the app
+    settings - fails silently when wrong: a missing format drops columns
+    and the import still exits 0 (modules/flightlog_format.py). So the
+    gate runs in the first second, before the prompts, the scale
+    measurement and the first ladder rung. run_batch_script gates every
+    launch again, with the per-attempt generated params; unchanged files
+    make that a memo hit.
+
+    RS_MERGE_FLIGHT_LOG_PARAMS is taken OUT of the environment the gate
+    reads: run_merge_workflow sets or clears it for every attempt, so a
+    value inherited from the shell is never what the workflow sees.
+
+    A refusal is PreflightError, left to propagate: main() turns it into
+    the report and the gate's exit code.
+    """
+    env = dict(os.environ)
+    env.pop('RS_MERGE_FLIGHT_LOG_PARAMS', None)
+    rs_preflight.gate(workflow, params, mode='boot', env=env, logger=logger)
+
+
+def drive() -> int:
     logging.basicConfig(level=logging.INFO)
     logger = logging.getLogger('merge_zones')
     settings = SettingsStore()
@@ -1264,7 +1297,7 @@ def main() -> int:
                              'quantile-ratio scale fallback for fused '
                              'components; kept for compatibility')
     parser.add_argument('--ladder', default=None,
-                        help='merge_first (default) or content_first - see LADDERS')
+                        help='merge_first (default) or content_first; any other value is refused')
     parser.add_argument('--loss_tolerance', default=None,
                         help='fraction of input cameras a fusion may drop and '
                              'still be accepted (e.g. 0.0025 = 0.25%%). '
@@ -1296,13 +1329,23 @@ def main() -> int:
                         help=f'upper scale bound (default {scale_oracle.DEFAULT_SCALE_MAX})')
     args = parser.parse_args()
 
+    # Which template a merge scene's flight-log params are generated from
+    # depends on the frame of the zone logs, known only once images_root
+    # has been asked for and walked - so both are verified here.
+    preflight('MergeZoneComponents.bat',
+              [UTM_FLIGHT_LOG_TEMPLATE, LOCAL_FLIGHT_LOG_TEMPLATE], logger)
+
     def ask(key, cli_value, fallback):
         # Promoted shared helper: unattended-safe prompt-with-default
         # (module_base.settings_store.SettingsStore.ask).
         return settings.ask('merge', key, cli_value, fallback)
 
-    def truthy(v):
-        return str(v).strip().lower() in ('1', 'true', 'yes', 'y')
+    def truthy(v, flag='value'):
+        try:
+            return parse_bool_answer(flag, v)
+        except ValueError as exc:
+            logger.error('%s', exc)
+            raise SystemExit(1) from None
 
     components_root = ask('components_root', args.components_root, '')
     images_root = ask('images_root', args.images_root, '')
@@ -1327,8 +1370,9 @@ def main() -> int:
         visible = os.environ['RS_HEADLESS'] == '0'
     else:
         visible = truthy(ask('visible', args.visible,
-                             'true' if rs_env['RS_HEADLESS'] == '0' else 'false'))
-    auto_model = truthy(ask('auto_model', args.auto_model, 'false'))
+                             'true' if rs_env['RS_HEADLESS'] == '0' else 'false'),
+                         'visible')
+    auto_model = truthy(ask('auto_model', args.auto_model, 'false'), 'auto_model')
     if auto_model:
         # Deprecation notice only - behaviour is deliberately unchanged.
         logger.warning(
@@ -1337,8 +1381,18 @@ def main() -> int:
             'resumable, quantile-ratio scale fallback) or run_models.py '
             '--project <assembly.rsproj> --component <name> for a single '
             'component.')
+        # The model stage only exists once this answer is known (it can
+        # come from the stored settings, not the command line). Gate it
+        # now rather than after the merge: its presets are read hours
+        # from here, by GenerateModel.bat.
+        preflight('GenerateModel.bat', None, logger)
     ladder_name = ask('ladder', args.ladder, 'merge_first')
-    ladder = LADDERS.get(ladder_name, LADDERS['merge_first'])
+    try:
+        ladder_name = parse_ladder_name(ladder_name)
+    except ValueError as exc:
+        logger.error('%s', exc)
+        return 1
+    ladder = LADDERS[ladder_name]
     merge_scope = ask('merge_scope', args.merge_scope, 'neighbour')
     if merge_scope not in ('neighbour', 'cluster'):
         logger.error('--merge_scope must be neighbour or cluster, got %r', merge_scope)
@@ -1347,8 +1401,8 @@ def main() -> int:
     if pair_gate not in ('overlap', 'border'):
         logger.error('--pair_gate must be overlap or border, got %r', pair_gate)
         return 1
-    assemble_only = truthy(ask('assemble_only', args.assemble_only, 'false'))
-    resume = truthy(ask('resume', args.resume, 'true'))
+    assemble_only = truthy(ask('assemble_only', args.assemble_only, 'false'), 'assemble_only')
+    resume = truthy(ask('resume', args.resume, 'true'), 'resume')
     loss_tolerance_frac = float(ask('loss_tolerance', args.loss_tolerance, 0.0))
     if not 0.0 <= loss_tolerance_frac < 1.0:
         logger.error('--loss_tolerance must be a fraction in [0, 1), got %r',
@@ -1359,7 +1413,7 @@ def main() -> int:
                        'its input cameras and still be accepted. Every accepted '
                        'loss is recorded per attempt and in EVALUATION_READY.',
                        100.0 * loss_tolerance_frac)
-    scale_gate = truthy(ask('scale_gate', args.scale_gate, 'true'))
+    scale_gate = truthy(ask('scale_gate', args.scale_gate, 'true'), 'scale_gate')
     scale_min = float(ask('scale_min', args.scale_min, scale_oracle.DEFAULT_SCALE_MIN))
     scale_max = float(ask('scale_max', args.scale_max, scale_oracle.DEFAULT_SCALE_MAX))
 
@@ -1679,6 +1733,74 @@ def main() -> int:
 
     logger.info('Merge stage complete. Owner evaluation gate: %s', eval_path)
     return 0
+
+
+_TRUE_WORDS = ('1', 'true', 'yes', 'y')
+_FALSE_WORDS = ('0', 'false', 'no', 'n')
+
+
+def parse_bool_answer(flag: str, value) -> bool:
+    """A strict yes/no. Anything outside the accepted spellings is refused.
+
+    The old rule treated every unknown word as false, so ``--resume tru``
+    silently started a merge from scratch and ignored the report an
+    earlier session had written (audit 2026-10-06 #8). A real bool (from
+    the stored settings) is accepted as is.
+    """
+    if isinstance(value, bool):
+        return value
+    word = str(value).strip().lower()
+    if word in _TRUE_WORDS:
+        return True
+    if word in _FALSE_WORDS:
+        return False
+    raise ValueError(
+        f"--{flag} must be true or false (accepted spellings: "
+        f"true/false, yes/no, y/n, 1/0); got {value!r}. Nothing was "
+        f"started. Next: run the command again with --{flag} true or "
+        f"--{flag} false (a stored answer is kept in rs_settings.json, "
+        f"section \"merge\").")
+
+
+def parse_ladder_name(value) -> str:
+    """The ladder name, or ValueError naming the choices (never a default)."""
+    name = str(value).strip()
+    if name not in LADDERS:
+        raise ValueError(
+            f"unknown --ladder {value!r}; choose one of: "
+            f"{', '.join(sorted(LADDERS))}. Nothing was started.")
+    return name
+
+
+def main() -> int:
+    """drive(), with a refused preflight turned into an exit code.
+
+    The gate refuses in two places: in preflight(), before the prompts
+    and the first ladder rung, and inside run_batch_script before every
+    attempt, the assembly and each model - so also hours into a run, when
+    a params file was edited or an install file reverted in the meantime.
+    The workflow it refused was not started; clusters already converged
+    are in merge_report.json and a re-run resumes from them.
+
+    PreflightError is caught HERE and nowhere below, on purpose: the
+    launcher raises it instead of returning a failed WorkflowResult
+    because a failed result is something this driver records and walks
+    past (the ladder tries the next rung, the --auto_model loop the next
+    component). A refusal is an answer, not a crash: the reason and the
+    report are logged whole and the GATE's exit code is returned
+    (2 blocked, 3 RealityScan absent, 4 asked wrongly) - never a
+    traceback, never the 1 that means "the merge ran and failed", and
+    never 0 whatever the exception carries.
+    """
+    try:
+        return drive()
+    except rs_preflight.PreflightError as exc:
+        logging.getLogger('merge_zones').error(
+            '%s%s\nThe merge run STOPPED: the preflight gate refused, so '
+            'the workflow it names was NOT started. Fix what is named '
+            'above, then re-run.', exc,
+            '' if exc.report is None else '\n' + exc.report.text())
+        return exc.exit_code or rs_preflight.EXIT_BLOCKED
 
 
 if __name__ == '__main__':

@@ -36,13 +36,31 @@ import pytest
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, REPO_ROOT)
 
+from modules.realityscan_interface import realityscan_cli as cli_mod  # noqa: E402
 from modules.realityscan_interface.realityscan_cli import (  # noqa: E402
-    ERRORS_DIR, RealityScanCLI)
+    RealityScanCLI)
 
 CANNED_STATUS = ('id:save progress:100.0% runtime:5 endEstimation:0 '
                  'rev:147 lastError:-2113863583')
 OWN_INSTANCE = 'ATTACHTESTOWN'      # what this "checkout" would boot
 TARGET = 'ATTACHTESTTGT'            # the already-running instance we attach to
+
+# Where the launcher keeps its marker and lock files for these tests:
+# set per test by `errors_dir`, read by every helper below.
+ERRORS_DIR = ''
+
+
+@pytest.fixture(autouse=True)
+def errors_dir(tmp_path, monkeypatch):
+    """The launcher's marker and lock files go to tmp_path, never the
+    checkout's RS_CLI/Errors (testing.md). Written there, these tests
+    created and deleted files beside a live run's markers, and two suite
+    runs in one tree raced each other over the same names - the cause of
+    two test_attach_mode failures seen during the 2026-10-02 review."""
+    folder = str(tmp_path / 'Errors')
+    monkeypatch.setattr(cli_mod, 'ERRORS_DIR', folder)
+    monkeypatch.setitem(globals(), 'ERRORS_DIR', folder)
+    return folder
 
 
 class FakeStore:
@@ -130,7 +148,7 @@ def _calls(calls_log):
 
 
 @pytest.fixture
-def target_markers():
+def target_markers(errors_dir):
     """Pre-existing marker files, foreign AND own.
 
     Foreign (TARGET) markers must survive byte-identical - they belong to

@@ -43,9 +43,36 @@ VERIFY BY CENSUS, NEVER BY EXIT STATUS
 --------------------------------------
 A component counts as done only when its OBJ exists on disk AND a fresh
 measurement of the exported model is at or under budget.
+
+PREFLIGHT, AND WHY IT SITS IN `Rs`
+----------------------------------
+`Rs` is the one delegation path that does not go through `RealityScanCLI`,
+and the campaign drivers (NA167 `_run`) build it directly, so the
+RealityScanCLI hooks never see them. NA167's deliverables left in local
+coordinates through exactly this path: an export preset said so, and
+nothing had read it. `Rs.__init__` therefore runs `modules.rs_preflight`'s
+gate itself - attach mode, because `Rs` never boots an instance - and
+`main()` asks for this script's own scope, which adds its six presets.
+A blocked gate raises `PreflightError` before anything is delegated.
+
+FRAME, CRS AND THE EXPORT ORACLE (2026-10-02)
+---------------------------------------------
+The OBJ goes out with `ModelExportParamsObj_MetricShifted.xml`: coordinate
+type 2, "Shifted project output" - centred vertices, the offset in the
+`.rsInfo`, zero rotation, unit scale. A georeferenced export does not start
+without the dive's CRS (`--crs`, a zone-tagged `--flight-log`, or
+RS_PROJECT_CRS), which is pinned as project AND output coordinate system
+before the first component. `--local-frame` is the one alternative: the
+local-frame `ModelExportParamsObj_Metric.xml` (type 0), nothing
+publishable. Every export is then verified by `modules.export_oracle`
+inside `Rs.export`, where the preset and the sidecars it wrote are both in
+hand; a BLOCK fails the component (the OBJ stays on disk for inspection).
+NA167 shipped 61 components in the local frame under a valid UTM label,
+every run exit 0, and nothing had read a sidecar.
 """
 
 import argparse
+import dataclasses
 import json
 import math
 import os
@@ -54,6 +81,7 @@ import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 DEFAULT_BUDGET = 500_000
 # Relative target of SimplifySmooth_80per_Params.xml: each pass KEEPS this
@@ -66,17 +94,54 @@ MIN_FREE_GB = 40
 HERE = os.path.dirname(os.path.abspath(__file__))
 META = os.path.join(HERE, 'modules', 'realityscan_interface', 'RS_CLI', 'Metadata')
 
+# The campaign drivers put the repo on sys.path themselves and `python
+# run_decimate.py` gets it from the script directory; this covers an import
+# from anywhere else.
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from modules import export_oracle, rs_preflight  # noqa: E402
+from modules.export_deliverables import (  # noqa: E402
+    ExportFrame, FrameError, apply_frame, resolve_frame)
+from modules.realityscan_interface.realityscan_cli import (  # noqa: E402
+    EXECUTABLE_CANDIDATES, apply_preflight_pins)
+
+# The export preset per frame (module docstring). Type 2 for a georeferenced
+# run: what Nira and Unreal place by, and what keeps an ASCII OBJ's digits
+# for the geometry instead of the UTM magnitude. Type 0 only when the run
+# declares itself local.
+EXPORT_PRESET = 'ModelExportParamsObj_MetricShifted.xml'
+LOCAL_EXPORT_PRESET = 'ModelExportParamsObj_Metric.xml'
+
 
 def rs_exe():
+    """RealityScan.exe: RS_EXECUTABLE when it names a file that exists, else
+    the first standard install location that does."""
     env = os.environ.get('RS_EXECUTABLE')
     if env and os.path.exists(env):
         return env
-    for p in (r"C:\Program Files\Epic Games\RealityScan_2.2\RealityScan.exe",
-              r"C:\Program Files\Epic Games\RealityScan_2.1\RealityScan.exe",
-              r"C:\Program Files\Epic Games\RealityScan_2.0\RealityScan.exe"):
+    # The launcher's own list, newest first. This used to be a third copy
+    # of it (after SetVariables.bat's) and had already drifted: neither
+    # "Capturing Reality" install directory was in it, so an install the
+    # launcher found was "not found" here.
+    for p in EXECUTABLE_CANDIDATES:
         if os.path.exists(p):
             return p
     raise SystemExit("RealityScan.exe not found - set RS_EXECUTABLE")
+
+
+class _Stderr:
+    """`info` / `warning` over stderr, for the pin log lines: `Rs` has no
+    logger, and a setting changed in a running instance and reported
+    nowhere would be a silent change."""
+
+    @staticmethod
+    def _say(message, *args):
+        text = str(message) % args if args else str(message)
+        print(text.encode('ascii', 'backslashreplace').decode('ascii'),
+              file=sys.stderr, flush=True)
+
+    info = warning = _say
 
 
 def free_gb(path):
@@ -84,16 +149,70 @@ def free_gb(path):
     return shutil.disk_usage(drive).free / 2**30
 
 
+def _file_state(path):
+    """(mtime_ns, size) of a file, or None when it is not there."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return st.st_mtime_ns, st.st_size
+
+
 class Rs:
     """One loaded RealityScan instance, driven by delegation."""
 
-    def __init__(self, exe, name, work):
+    def __init__(self, exe, name, work, *, workflow=None, params=None):
+        """`workflow` / `params` widen the preflight scope beyond the base
+        tiers: a script name with a row in rs_preflight.WORKFLOWS, and the
+        params xml paths this driver hands to RealityScan. A driver that
+        uses presets of its own passes them as `params`, or they are not
+        looked at."""
         self.exe, self.name = exe, name
         self.work = work
         self.template = os.path.join(os.path.dirname(exe), 'Reports', 'SelectedModel.html')
+        # PREFLIGHT GATE, before anything is delegated. Raises
+        # PreflightError (with .report) when the execution may not
+        # proceed; it is not caught here, so a driver that builds Rs
+        # cannot log it and carry on. mode='attach': Rs drives an instance
+        # somebody else booted, so the first-launch check is a warning and
+        # the repair policy decides whether pins are pushed. In attach
+        # mode the gate can also raise for 'instance-restart': an install
+        # format file was written underneath an instance that loaded the
+        # old one. Do not wrap this in a retry - the gate keeps refusing
+        # until that instance has been restarted.
+        #
+        # logger=None sends the gate's lines to stderr, INFO included: a
+        # [FIXED] line is INFO, and an unconfigured logging.Logger drops
+        # it. The report lands in `work`, beside measure.html - it is the
+        # only record of the verdict a campaign driver keeps, since
+        # nothing here has a logger to write it to.
+        self.preflight = rs_preflight.gate(workflow, params, mode='attach',
+                                           exe=exe, log_dir=work)
+        self._pins_sent = False
+        # What export() verifies every sidecar in: the CRS, the flight
+        # log's nav envelope and whether a local export is allowed. The
+        # driver sets it (run_decimate.drive does); left None, no CRS is
+        # compared and a local (type 0) export is a BLOCK - a campaign
+        # driver that builds Rs and exports has said nothing about a frame.
+        self.frame: ExportFrame | None = None
         os.makedirs(work, exist_ok=True)
 
     def _raw(self, args, timeout):
+        # The gate's app-global pins go to the instance immediately ahead
+        # of the FIRST command delegated through this object, not in
+        # __init__: the drivers build Rs and only then boot or reach the
+        # instance (model_sweep: Rs(...), boot(), run('-load')), and they
+        # delegate through _raw directly as often as through cmd(). An
+        # instance that startRealityScan.bat booted a moment ago already
+        # has them; sending the same instant -set commands again costs
+        # nothing, and an instance that was simply found running gets
+        # them from nowhere else. A pin that cannot be delivered raises
+        # PreflightError and the flag stays down, so nothing is delegated
+        # until every pin has been.
+        delegated = len(args) > 1 and args[0] == '-delegateTo'
+        if delegated and not self._pins_sent:
+            apply_preflight_pins(self.exe, args[1], self.preflight, _Stderr)
+            self._pins_sent = True
         return subprocess.run([self.exe, *args], capture_output=True, text=True,
                               timeout=timeout)
 
@@ -194,6 +313,180 @@ class Rs:
         self.cmd('-deleteSelectedModel', timeout=1800)
         return True
 
+    # ---------------------------------------------------------------- export
+    def export(self, model, path, preset, timeout=24 * 3600):
+        """Export `model` to `path` with the params file `preset`, and say
+        what is on disk afterwards. THE one place this module exports.
+
+        Returns a record; an export that did not happen is a record that
+        says so, never an exception:
+
+            model, path, preset   as passed
+            selected   the verified select found `model`
+            written    this call wrote at least one non-empty model file
+            files      the model files it wrote: [path], or the by-parts
+                       files <stem>_NNNNNNN<ext> beside it
+            bytes      their total size
+            sidecars   the `.rsInfo` files it wrote for them
+            why        '' or the reason `written` is False
+            verified   the export oracle passed what was written (verify)
+            findings   its WARN and BLOCK findings, as dicts
+
+        `written` with `verified` False is a FAILED export whose files are
+        left on disk for inspection: the caller fails the component.
+
+        Three silent failures are closed here rather than in each caller.
+        `-exportSelectedModel` exports whatever is selected, so the select
+        is verified first (a missing name leaves the PREVIOUS model
+        selected - see the module docstring). RealityScan reports success
+        for an export that wrote nothing, so the files are looked for. And
+        a file that was already there proves nothing: a re-run exports over
+        the last attempt, so only a file that CHANGED counts, or an OBJ
+        left by a failed earlier run passes as this one.
+
+        A preset with MvsMeshExportByParts on writes no `path` at all but
+        <stem>_0000000<ext>, _0000001, ... (NA168 H2080: nine parts), so
+        those names count as this export too, each with its own sidecar
+        <stem>_NNNNNNN<ext>.rsInfo (export-frame probe, FINDINGS
+        2026-10-02); a set-wide <stem><ext>.rsInfo is collected as well.
+
+        The sidecar is RealityScan's only record of the settings an export
+        actually used - coordinate type, scale, rotation - and `preset` is
+        what it was asked to use. Both are in hand here and nowhere else,
+        which makes this the place modules.export_oracle verifies them
+        (verify), against the frame the driver set on this Rs.
+        """
+        rec = {'model': model, 'path': path, 'preset': preset,
+               'selected': False, 'written': False, 'files': [], 'bytes': 0,
+               'sidecars': [], 'why': '', 'verified': False, 'findings': []}
+        if not os.path.isfile(preset):
+            # RealityScan given a missing params file exports with the
+            # dialog's last state, exit code 0.
+            return dict(rec, why=f'missing export preset {preset}')
+        if not self.select(model):
+            return dict(rec, why=f'{model} not found by a verified select')
+        rec['selected'] = True
+
+        stem, ext = os.path.splitext(os.path.basename(path))
+        before_models, before_sidecars = _export_set(path)
+        self.cmd('-exportSelectedModel', path, preset, timeout=timeout)
+        models, sidecars = _export_set(path)
+
+        def fresh(now, then):
+            return [f for f, state in now.items()
+                    if state is not None and state[1] > 0
+                    and state != then.get(f)]
+
+        files = fresh(models, before_models)
+        rec.update(files=files, sidecars=fresh(sidecars, before_sidecars),
+                   bytes=sum(models[f][1] for f in files))
+        if files:
+            verified, findings = self.verify(files, rec['sidecars'], preset)
+            return dict(rec, written=True, verified=verified,
+                        findings=findings)
+        present = [f for f, state in models.items() if state is not None]
+        if not present:
+            why = (f'RealityScan wrote no {stem}{ext} and no '
+                   f'{stem}_NNNNNNN{ext} part in {os.path.dirname(path) or "."}')
+        elif all(models[f][1] == 0 for f in present):
+            why = f'RealityScan wrote {len(present)} empty file(s) for {path}'
+        else:
+            why = (f'{path} is unchanged: what is there is what an earlier '
+                   f'run left, not this export')
+        return dict(rec, why=why)
+
+    def verify(self, files, sidecars, preset):
+        """The export oracle's verdict on ONE export: (verified, findings).
+
+        `files` are the model files the export wrote, `sidecars` the
+        `.rsInfo` files written with them. Each sidecar is held to `preset`
+        (modules.export_oracle.verify_export) in this Rs's `frame`, and the
+        sidecars to each other (agreement_findings): one export is one
+        frame and one offset. A model file whose sidecar is not among
+        `sidecars` is a BLOCK - the sidecar is the only record of what the
+        export did, and one an earlier run left describes that run.
+
+        Only these files, never the folder: run_decimate exports every
+        component into one folder, so the oracle's whole-folder verify_dir
+        would judge the other components' exports, from other runs and
+        presets, as this one. `findings` are the WARN and BLOCK findings as
+        dicts; `verified` is True only with at least one sidecar and no
+        BLOCK.
+        """
+        frame = self.frame or ExportFrame(local=False)
+        written = {os.path.normcase(os.path.abspath(s)) for s in sidecars}
+        found = []
+        for model in files:
+            own = export_oracle.find_sidecar(Path(model))
+            if own is None or os.path.normcase(
+                    os.path.abspath(str(own))) not in written:
+                found.append(export_oracle.Finding(
+                    'BLOCK', 'sidecar-not-written', os.path.basename(model),
+                    f'{os.path.basename(model)} was written without a .rsInfo '
+                    'of its own export, so nothing records the frame or the '
+                    'settings it went out with. Export it with a preset that '
+                    'sets MvsMeshExportInfoFile=true.'))
+        for sidecar in sidecars:
+            try:
+                found += export_oracle.verify_export(
+                    Path(sidecar), Path(preset), crs=frame.crs,
+                    nav_envelope=frame.nav_envelope, allow_local=frame.local,
+                    dive_crs=frame.log_crs)
+            except (export_oracle.ExportOracleError, OSError) as exc:
+                found.append(export_oracle.Finding(
+                    'BLOCK', 'unverifiable', os.path.basename(sidecar),
+                    str(exc)))
+        found += [finding for _, finding in export_oracle.agreement_findings(
+            [Path(sidecar) for sidecar in sidecars])]
+        findings = [dataclasses.asdict(finding) for finding in found
+                    if finding.severity != 'OK']
+        blocked = any(finding['severity'] == 'BLOCK' for finding in findings)
+        return bool(sidecars) and not blocked, findings
+
+    def verify_on_disk(self, path, preset):
+        """verify() over the export of `path` as it is on disk now: the
+        model (or its by-parts files) and whatever sidecars sit beside
+        them. For an export a previous run left, before it is counted as
+        done."""
+        models, sidecars = _export_set(path)
+        files = [f for f, state in models.items() if state and state[1] > 0]
+        present = [f for f, state in sidecars.items() if state is not None]
+        if not files:
+            return False, []
+        return self.verify(files, present, preset)
+
+
+def _export_set(path):
+    """({model file: state}, {sidecar: state}) for an export to `path`:
+    `path` itself and its by-parts files <stem>_NNNNNNN<ext>, each with
+    the <file>.rsInfo beside it, state (mtime_ns, size) or None."""
+    folder = os.path.dirname(path) or '.'
+    stem, ext = os.path.splitext(os.path.basename(path))
+    models = [path]
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        names = []
+    for name in names:
+        part, part_ext = os.path.splitext(name)
+        match = export_oracle.PART_RE.match(part)
+        if match and match.group('stem') == stem \
+                and part_ext.lower() == ext.lower():
+            models.append(os.path.join(folder, name))
+    return ({f: _file_state(f) for f in models},
+            {f + '.rsInfo': _file_state(f + '.rsInfo') for f in models})
+
+
+def _oracle_why(out):
+    """The failure reason for an export the oracle did not pass: every
+    BLOCK, whole - each says what to do next."""
+    blocks = [f"{f['subject']}: {f['message']}"
+              for f in out.get('findings', []) if f['severity'] == 'BLOCK']
+    if not blocks:
+        return ('export oracle: no sidecar was written to verify, so the '
+                'frame of the OBJ is unknown (MvsMeshExportInfoFile=true)')
+    return 'export oracle BLOCKED the OBJ - ' + ' | '.join(blocks)
+
 
 def passes_for(tris, budget):
     if tris is None or tris <= budget:
@@ -201,8 +494,12 @@ def passes_for(tris, budget):
     return max(1, math.ceil(math.log(budget / tris) / math.log(PASS_RATIO)))
 
 
-def decimate(rs, comp, seed_suffix, budget, export_dir, log):
-    """Run one component. Returns a result dict."""
+def decimate(rs, comp, seed_suffix, budget, export_dir, log, export_preset=None):
+    """Run one component. Returns a result dict.
+
+    `export_preset` is the params file the OBJ goes out with; drive()
+    passes the one its frame chose, and it defaults to EXPORT_PRESET.
+    """
     rec = {'component': comp}
     t0 = time.time()
     obj = os.path.join(export_dir, f'{comp}.obj')
@@ -217,9 +514,10 @@ def decimate(rs, comp, seed_suffix, budget, export_dir, log):
     # right for a game engine and wrong for survey: it would put these OBJs at
     # 100x the scale of every deliverable already shipped for this dive (the
     # H2060 exports used ModelExportParamsOBJ_NiraParts.xml, scale 1.0). The
-    # metric variant is scale 1.0 and writes jpg for BOTH the colour and normal
-    # layers, which is what was asked for.
-    export = os.path.join(META, 'ModelExportParamsObj_Metric.xml')
+    # metric variants are scale 1.0; the shifted one (the default) is also
+    # coordinate type 2, the frame Nira and Unreal place by (module
+    # docstring), where Obj_Metric is the local frame.
+    export = export_preset or os.path.join(META, EXPORT_PRESET)
     for f in (tex, unwrap, unwrap_fb, simplify, reproj, export):
         if not os.path.exists(f):
             return dict(rec, status='fail', why=f'missing parameter file {f}')
@@ -311,24 +609,33 @@ def decimate(rs, comp, seed_suffix, budget, export_dir, log):
     rec['unwrap_style'] = rs.info().get('unwrap_style')
     log(f'    [4/5] reprojecting {hp} -> {final}')
     rs.cmd('-reprojectTexture', hp, final, reproj)
-    # -reprojectTexture does not document which of source/result it leaves
-    # selected, so re-select the target explicitly before exporting.
-    if not rs.select(final):
-        return dict(rec, status='fail', why=f'lost {final} after reprojection')
 
-    # 5. Export.
+    # 5. Export. -reprojectTexture does not document which of source/result
+    #    it leaves selected; Rs.export re-selects the target and proves the
+    #    selection before it exports.
     log(f'    [5/5] exporting {comp}.obj')
-    rs.cmd('-exportSelectedModel', obj, export)
+    out = rs.export(final, obj, export)
+    if not out['selected']:
+        return dict(rec, status='fail', why=f'lost {final} after reprojection')
 
     rs.select(final)
     st = rs.info()
     got = st['triangles'] if st['name'] == final else None
-    has_obj = os.path.exists(obj) and os.path.getsize(obj) > 0
+    has_obj = out['written']
     rec.update(triangles=got, textured=st['textured'], textures=st['textures'],
-               obj=has_obj, obj_bytes=os.path.getsize(obj) if has_obj else 0,
+               obj=has_obj, obj_bytes=out['bytes'],
+               sidecar=bool(out['sidecars']),
+               verified=bool(out.get('verified')),
+               oracle=out.get('findings', []),
                minutes=round((time.time() - t0) / 60, 1))
     if not has_obj:
-        return dict(rec, status='fail', why='no OBJ written')
+        return dict(rec, status='fail', why=f"no OBJ written: {out['why']}")
+    # The export oracle's verdict (Rs.export): an OBJ in the wrong frame,
+    # or one nothing records the frame of, is not a deliverable however
+    # well it measures. NOT .get(..., True): an export record that never
+    # met the oracle fails too.
+    if not out.get('verified'):
+        return dict(rec, status='fail', why=_oracle_why(out))
     if got is None:
         return dict(rec, status='fail', why='could not measure exported model')
     if got > budget:
@@ -339,20 +646,58 @@ def decimate(rs, comp, seed_suffix, budget, export_dir, log):
     return dict(rec, status='ok')
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--export-dir', required=True)
-    ap.add_argument('--instance', default=os.environ.get('RS_INSTANCE', 'RS1'))
-    ap.add_argument('--budget', type=int, default=DEFAULT_BUDGET)
-    ap.add_argument('--components', default='')
-    ap.add_argument('--seed-suffix', default='Simplified_Textured')
-    ap.add_argument('--report', default='')
-    ap.add_argument('--save-every', type=int, default=1)
-    ap.add_argument('--crs', default=os.environ.get('RS_PROJECT_CRS', ''),
-                    help='output coordinate system to pin, e.g. epsg:32702. A project '
+def main(argv=None):
+    """drive(), with a refused preflight turned into an exit code.
+
+    The gate refuses in two places: when Rs is built, and at the first
+    delegated command, when an app-global pin cannot be handed to the
+    instance (it stopped answering between -getStatus and the pin). The
+    gate has already logged its findings; this is the process boundary, so
+    a refusal becomes the exit code rs_preflight's own command line uses
+    (2 blocked, 3 RealityScan absent, 4 asked wrongly) with one ERROR line
+    - not a traceback and exit 1, which a scheduler reads as "ran and
+    failed", and never 0 whatever the exception carries.
+    """
+    try:
+        return drive(argv)
+    except rs_preflight.PreflightError as exc:
+        _Stderr.warning('ERROR: %s', exc)
+        return exc.exit_code or rs_preflight.EXIT_BLOCKED
+
+
+def drive(argv=None):
+    ap = argparse.ArgumentParser(description=(
+        'Decimate every component of the project open in a running '
+        'RealityScan instance to a triangle budget and export one OBJ each.'))
+    ap.add_argument('--export-dir', required=True,
+                    help='folder the decimated OBJ files are written to')
+    ap.add_argument('--instance', default=os.environ.get('RS_INSTANCE', 'RS1'),
+                    help='name of the running RealityScan instance (default RS1 or RS_INSTANCE)')
+    ap.add_argument('--budget', type=int, default=DEFAULT_BUDGET,
+                    help='triangles kept per component (default 500000)')
+    ap.add_argument('--components', default='',
+                    help='comma-separated component names to process (default: all)')
+    ap.add_argument('--seed-suffix', default='Simplified_Textured',
+                    help='suffix added to the name of each decimated model')
+    ap.add_argument('--report', default='',
+                    help='where to write the JSON report (default: beside the export)')
+    ap.add_argument('--save-every', type=int, default=1,
+                    help='save the project after every N components (default 1)')
+    ap.add_argument('--crs', default='',
+                    help='the CRS of the dive as authority:id, e.g. epsg:32702, '
+                         'pinned as project AND output coordinate system. A project '
                          'accumulates a LIST of coordinate systems across cruises and the '
                          'export writes whichever is selected - H2060 exports were labelled '
-                         'epsg:32655 (UTM 55N), a leftover, because nothing pinned it.')
+                         'epsg:32655 (UTM 55N), a leftover, because nothing pinned it. '
+                         'Required (here, by a zone-tagged --flight-log, or RS_PROJECT_CRS) '
+                         'unless --local-frame.')
+    ap.add_argument('--flight-log', default=None,
+                    help="the dive's flight log: its nav envelope bounds every type 2 "
+                         'offset, and a zone-tagged one also sets the CRS')
+    ap.add_argument('--local-frame', action='store_true',
+                    help='a campaign that is deliberately NOT georeferenced: export with '
+                         'the local-frame ModelExportParamsObj_Metric.xml (coordinate '
+                         'type 0), not publishable')
     ap.add_argument('--no-flush-cache', action='store_true',
                     help='do not -clearCache between components. Leave this OFF: the '
                          'cache grew ~8 GB per component on H2060 and took C: from 98 GB '
@@ -360,25 +705,54 @@ def main():
     ap.add_argument('--keep-stale', action='store_true',
                     help='do not delete the superseded *_Simplified_Textured / '
                          '*_HighPoly_Textured models after a verified export')
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
+
+    # The frame before anything else - before the gate, the instance and
+    # the export folder. It used to be a warning ("no --crs given; the
+    # export will label itself with whichever coordinate system the project
+    # happens to have selected"), and every NA167 export went out in the
+    # local frame under a label nothing had chosen. A refusal is exit 1.
+    try:
+        frame = resolve_frame(crs=args.crs, flight_log=args.flight_log,
+                              local_frame=args.local_frame,
+                              what='run_decimate')
+    except FrameError as exc:
+        _Stderr.warning('ERROR: %s Nothing was started.', exc)
+        return 1
+    # On os.environ before Rs gates: the gate picks this script's export
+    # preset by RS_ALLOW_UNPINNED_CRS (rs_preflight.export_frame), and a
+    # value left in the shell must not have it check the other frame's.
+    apply_frame(frame)
+    preset = os.path.join(META, LOCAL_EXPORT_PRESET if frame.local
+                          else EXPORT_PRESET)
 
     exe = rs_exe()
-    os.makedirs(args.export_dir, exist_ok=True)
     root = os.path.dirname(os.path.abspath(args.export_dir))
-    rs = Rs(exe, args.instance, os.path.join(root, '_decimate_work'))
+    # Rs gates on construction; this script names its own scope, which puts
+    # its presets (the WORKFLOWS row 'run_decimate.py') under the same
+    # checks. Before the export folder is created and before -getStatus:
+    # a blocked run touches no instance and leaves only the gate's report.
+    # A refusal is PreflightError; main() turns it into the exit code.
+    rs = Rs(exe, args.instance, os.path.join(root, '_decimate_work'),
+            workflow='run_decimate.py')
+    rs.frame = frame
+    os.makedirs(args.export_dir, exist_ok=True)
     if not rs.alive():
         raise SystemExit(f"instance {args.instance} unreachable - boot it and -load "
                          f"the project first (this script never resets a scene)")
 
-    # Pin the OUTPUT scope before any export. ExportDeliverables.bat already
-    # does this; run_decimate.py must too, or the .rsInfo inherits an arbitrary
-    # entry from the project's coordinate-system list.
-    if args.crs:
-        rs.cmd('-setOutputCoordinateSystem', args.crs)
-        print(f'output coordinate system pinned to {args.crs}', flush=True)
-    else:
-        print('WARNING: no --crs given; the export will label itself with whichever '
-              'coordinate system the project happens to have selected', flush=True)
+    # Pin the PROJECT and OUTPUT scope before any export, as
+    # ExportDeliverables.bat does: the .rsInfo otherwise inherits an
+    # arbitrary entry from the project's coordinate-system list, and a type 2
+    # offset is computed in the PROJECT system (Nira: project CRS = output
+    # CRS).
+    if frame.crs:
+        rs.cmd('-setProjectCoordinateSystem', frame.crs)
+        rs.cmd('-setOutputCoordinateSystem', frame.crs)
+        print(f'project and output coordinate system pinned to {frame.crs}',
+              flush=True)
+    print(f'{frame.describe()} Export preset: {os.path.basename(preset)}',
+          flush=True)
 
     report_path = args.report or os.path.join(root, 'decimate_report.json')
     comps = ([c.strip() for c in args.components.split(',') if c.strip()]
@@ -410,15 +784,47 @@ def main():
             if (st['name'] == f'{comp}_Dec500k' and st['triangles'] is not None
                     and st['triangles'] <= args.budget and st['textured']
                     and st['textures'] >= 1):
-                log(f"[{idx}/{len(comps)}] {comp}: already done "
-                    f"({st['triangles']:,} tris, {st['textures']} textures)")
-                results.append({'component': comp, 'status': 'skip',
-                                'triangles': st['triangles'], 'textures': st['textures']})
+                # The model is done; the OBJ on disk counts only if the
+                # export oracle passes it in THIS run's frame. One written
+                # before 2026-10-02 went out with Obj_Metric, the local
+                # frame, and would otherwise be skipped as a deliverable.
+                verified, findings = rs.verify_on_disk(obj, preset)
+                if verified:
+                    log(f"[{idx}/{len(comps)}] {comp}: already done "
+                        f"({st['triangles']:,} tris, {st['textures']} textures)")
+                    results.append({'component': comp, 'status': 'skip',
+                                    'triangles': st['triangles'],
+                                    'textures': st['textures'],
+                                    'verified': True, 'oracle': findings})
+                    continue
+                # Re-export only: the geometry and texture are verified
+                # above, and the seed a full decimation starts from may
+                # already be deleted (--keep-stale off).
+                log(f'[{idx}/{len(comps)}] {comp}: done, but its OBJ does not '
+                    f'verify in this frame - exporting it again with '
+                    f'{os.path.basename(preset)}')
+                out = rs.export(f'{comp}_Dec500k', obj, preset)
+                rec = {'component': comp, 'reexported': True,
+                       'triangles': st['triangles'], 'textures': st['textures'],
+                       'obj': out['written'], 'obj_bytes': out['bytes'],
+                       'verified': bool(out['verified']),
+                       'oracle': out['findings']}
+                if out['written'] and out['verified']:
+                    rec['status'] = 'ok'
+                    log('    OK re-exported and verified')
+                elif out['written']:
+                    rec.update(status='fail', why=_oracle_why(out))
+                else:
+                    rec.update(status='fail', why=f"no OBJ written: {out['why']}")
+                if rec['status'] != 'ok':
+                    log(f"    FAIL: {rec['why']}")
+                results.append(rec)
                 continue
 
         log(f'[{idx}/{len(comps)}] {comp} ({gb:.0f} GB free)')
         try:
-            rec = decimate(rs, comp, args.seed_suffix, args.budget, args.export_dir, log)
+            rec = decimate(rs, comp, args.seed_suffix, args.budget,
+                           args.export_dir, log, export_preset=preset)
         except subprocess.TimeoutExpired as exc:
             rec = {'component': comp, 'status': 'fail', 'why': f'timeout: {exc}'}
         results.append(rec)
@@ -458,7 +864,10 @@ def main():
 
     rs.cmd('-save')
     with open(report_path, 'w', encoding='utf-8') as fh:
-        json.dump({'budget': args.budget, 'crs': args.crs, 'models': results}, fh, indent=2)
+        json.dump({'budget': args.budget, 'crs': frame.crs,
+                   'frame': 'local' if frame.local else 'georeferenced',
+                   'export_preset': os.path.basename(preset),
+                   'models': results}, fh, indent=2)
 
     ok = [r for r in results if r.get('status') in ('ok', 'skip')]
     log(f'=== {len(ok)}/{len(comps)} at or under {args.budget:,} triangles ===')

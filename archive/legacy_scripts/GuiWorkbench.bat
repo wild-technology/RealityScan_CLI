@@ -1,3 +1,14 @@
+:: ARCHIVED 2026-10-04 - owner answer 2026-10-04 ("yes": archive the other
+:: one-off scripts, HANDOFF 2026-10-03 decision 10).
+:: An orphan of the ON2026 workbench campaign: added in 0c99eef
+:: (2026-08-11) with NightGrow.bat and run_workbench_night.py (both
+:: archived 2026-10-03) for the owner directive of 2026-08-10 - load
+:: every .rsalign of a complist into a new visible-GUI project and leave
+:: it running. Nothing in main.py, the drivers, wildscan, the skills or
+:: the tests called it; its empty rs_preflight.WORKFLOWS row was removed
+:: with the move, and the launch guard still refuses it by name.
+:: Everything below this header is the file as it left Scripts, byte for
+:: byte. FINDINGS 2026-10-04 [HARNESS].
 @echo off
 setlocal
 :: Owner directive 2026-08-10: load ALL final alignments into a NEW
@@ -9,11 +20,14 @@ setlocal
 ::   %2 flight log   %3 flight log params xml
 ::   %4 project save path (.rsproj)
 
+:: Names this script to the preflight gate SetVariables.bat ends with, and
+:: carries the gate's verdict out (2 blocked, 3 RealityScan absent, 4 usage).
+set "RS_WORKFLOW=%~nx0"
 call "%~dp0SetVariables.bat"
-if errorlevel 1 exit /b 1
+if errorlevel 1 exit /b %errorlevel%
 set "ErrorsFile=%ErrorPath%\errors_%RS_INSTANCE%.txt"
 
-call "%~dp0startRealityScan.bat"
+call "%~dp0startRealityScan.bat" gated
 if errorlevel 1 exit /b 1
 
 call :run -newScene || goto :fail

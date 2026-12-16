@@ -47,7 +47,11 @@ from module_base import scene_checkpoint  # noqa: E402
 from module_base.parameter import Parameter  # noqa: E402
 from module_base.scene_checkpoint import (checkpoint_scene,  # noqa: E402
                                           restore_scene, scene_bundle)
-from modules.realityscan_interface.realityscan_cli import WorkflowResult  # noqa: E402
+from modules import flightlog_format  # noqa: E402
+from modules.realityscan_interface import (  # noqa: E402
+    realityscan_interface as rsi)
+from modules.realityscan_interface.realityscan_cli import (  # noqa: E402
+    RealityScanCLI, WorkflowResult)
 from modules.realityscan_interface.realityscan_interface import (  # noqa: E402
     RealityScanAlignment)
 
@@ -76,6 +80,56 @@ def _batched(root, zones=('zone_1', 'zone_2'), with_log=True, images=True):
             (batched / zone / 'flight_log_53N_UTM.txt').write_text(
                 LOG_HEADER, encoding='utf-8')
     return batched
+
+
+class _Store:
+    """SettingsStore-shaped (get/set) and in memory: testing.md, never the
+    repository's rs_settings.json."""
+
+    def __init__(self, data):
+        self.data = data
+
+    def get(self, section, key, fallback=None):
+        return self.data.get(section, {}).get(key, fallback)
+
+    def set(self, section, key, value):
+        self.data.setdefault(section, {})[key] = value
+
+
+@pytest.fixture(autouse=True)
+def no_machine(tmp_path, monkeypatch):
+    """Nothing of THIS machine is read or written by any test here.
+
+    Every RealityScanAlignment built in this file gets a launcher that
+    resolves a stub executable in tmp_path - not rs_settings.json,
+    RS_EXECUTABLE or an installed RealityScan - and the align path's
+    install-xml format guards are recorded instead of run: they read, and
+    repair, the flightlogs.xml / calibration.xml beside the resolved
+    executable. Built on the default store, these tests failed on a
+    machine without RealityScan ('RealityScan.exe not found') and on this
+    one ran the install repair against C:\\Program Files 17 times per
+    suite run (review 2026-10-02)."""
+    exe = tmp_path / 'install' / 'RealityScan.exe'
+    exe.parent.mkdir(exist_ok=True)
+    exe.write_bytes(b'stub')
+    store = _Store({'realityscan': {'executable': str(exe)}})
+    monkeypatch.setattr(
+        rsi, 'RealityScanCLI',
+        lambda logger: RealityScanCLI(logger, store, 'ALIGNSAFETYTEST'))
+
+    def guard(params_path, logger=None, install_dir=None, repair=True):
+        assert install_dir == str(exe.parent), install_dir
+        return '{GUID}'
+
+    def install_all(*args, **kwargs):
+        raise AssertionError('the align path wrote every repo format into '
+                             'the install, named or not')
+
+    monkeypatch.setattr(flightlog_format, 'assert_format_installed', guard)
+    monkeypatch.setattr(flightlog_format,
+                        'assert_calibration_format_installed', guard)
+    monkeypatch.setattr(flightlog_format, 'install_all_managed', install_all)
+    return exe
 
 
 def _module_with_stub(tmp_path, monkeypatch, params, results=None,

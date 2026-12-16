@@ -45,6 +45,7 @@ REPO = Path(__file__).resolve().parent
 sys.path.insert(0, str(REPO))
 
 from module_base.settings_store import SettingsStore, realityscan_env  # noqa: E402
+from modules import rs_preflight  # noqa: E402
 from modules import scale_oracle  # noqa: E402
 from modules.realityscan_interface.realityscan_cli import RealityScanCLI  # noqa: E402
 from modules.workspace_census import Workspace, _records  # noqa: E402
@@ -106,6 +107,24 @@ def make_cli(logger_name: str = 'models') -> RealityScanCLI:
     return RealityScanCLI(logging.getLogger(logger_name), settings)
 
 
+def preflight(workflows: list[str], logger: logging.Logger) -> None:
+    """Gate the workflows this run will boot, before any of them does.
+
+    Called as soon as the driver has a log to write to and BEFORE the
+    merge report is read, a scale is measured or an instance name is
+    prompted for: GenerateModel runs for hours per component, and the
+    texture/unwrap/simplify presets it reads are exactly the kind of file
+    nothing used to look inside (the NA167 exports went out in local
+    coordinates, 2026-10-01, because a preset said so; exit code 0).
+    run_batch_script gates each launch again; unchanged files make that a
+    memo hit.
+
+    A refusal is PreflightError, left to propagate: main() turns it into
+    the report and the gate's exit code.
+    """
+    rs_preflight.gate(workflows, mode='boot', logger=logger)
+
+
 def resolve_scale(key: str, comp: dict, report: dict,
                   workspace: Workspace, union_log: str,
                   logger: logging.Logger) -> tuple[str, str, float | None]:
@@ -153,6 +172,7 @@ def run_direct(args: argparse.Namespace) -> int:
                                       encoding='utf-8'),
                   logging.StreamHandler(sys.stdout)])
     logger = logging.getLogger('run_models')
+    preflight(['GenerateModel.bat'], logger)
     if shutil.disk_usage(project.parent).free / 1024**3 < MIN_FREE_GB:
         logger.error('ABORT: below the %.0f GB floor', MIN_FREE_GB)
         return 1
@@ -187,12 +207,13 @@ def run_direct(args: argparse.Namespace) -> int:
     out.setdefault('models', []).append(entry)
     with open(report_path, 'w', encoding='utf-8') as fh:
         json.dump(out, fh, indent=2)
-    logger.info('model %s: success=%s in %.1f min - report: %s',
-                name, res.success, entry['duration_min'], report_path)
+    logger.info('model %s: %s after %.0f min - report: %s',
+                name, 'done' if res.success else 'FAILED',
+                entry['duration_min'], report_path)
     return 0 if res.success else 1
 
 
-def main() -> int:
+def drive() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--workspace',
@@ -237,6 +258,10 @@ def main() -> int:
                                       encoding='utf-8'),
                   logging.StreamHandler(sys.stdout)])
     logger = logging.getLogger('run_models')
+
+    # Both scripts this mode boots: GenerateModel per component, then the
+    # single dated copy through SaveProjectCopy.
+    preflight(['GenerateModel.bat', 'SaveProjectCopy.bat'], logger)
 
     merge = ws.latest_merge()
     project = ws.assembly_project()
@@ -318,14 +343,20 @@ def main() -> int:
         # is '' for a relative --workspace, so `drive + '\\'` became '\\'
         # and the floor measured the SYSTEM drive instead of the data
         # volume (audit 2026-08-07).
-        if shutil.disk_usage(ws.root).free / 1024**3 < MIN_FREE_GB:
-            logger.error('ABORT: below the %.0f GB floor', MIN_FREE_GB)
+        free_gb = shutil.disk_usage(ws.root).free / 1024**3
+        if free_gb < MIN_FREE_GB:
+            logger.error('STOPPED: only %.0f GB free on %s (needs %.0f GB). '
+                         'Free some space, then run the same command again '
+                         '- finished models are skipped.',
+                         free_gb, ws.root.drive or ws.root, MIN_FREE_GB)
             entry['skipped'] = 'disk_floor'
             out['models'].append(entry)
             flush()
             disk_floor_hit = True
             break
-        logger.info('=== model %s (%s cams, scale %s) ===',
+        todo = [k for k, _ in finals if k.split('/')[-1] not in already]
+        logger.info('=== model %d of %d: %s (%s cameras, scale %s) ===',
+                    todo.index(key) + 1 if key in todo else 0, len(todo),
                     name, entry['cameras'], median)
         started = time.time()
         res = cli.run_batch_script('GenerateModel.bat',
@@ -334,7 +365,8 @@ def main() -> int:
                      duration_min=round((time.time() - started) / 60, 1))
         out['models'].append(entry)
         flush()
-        logger.info('model %s: success=%s in %.1f min', name, res.success,
+        logger.info('model %s: %s after %.0f min', name,
+                    'done' if res.success else 'FAILED',
                     entry['duration_min'])
         if not res.success:
             logger.error('model %s FAILED - stopping so evidence survives',
@@ -396,6 +428,37 @@ def main() -> int:
 
     logger.info('DONE: %d model(s). Report: %s', len(done), report_path)
     return 0 if done else 1
+
+
+def main() -> int:
+    """drive(), with a refused preflight turned into an exit code.
+
+    The gate refuses in two places: in preflight(), before anything is
+    measured or prompted for, and inside run_batch_script before every
+    boot - so also between two components, hours into a run, when a
+    preset was edited or an install file reverted in the meantime. The
+    workflow it refused was not started; components already modelled stay
+    recorded in models_report.json and a re-run skips them.
+
+    PreflightError is caught HERE and nowhere below, on purpose: the
+    launcher raises it instead of returning a failed WorkflowResult
+    because a failed result is something this driver records and walks
+    past (a failed SaveProjectCopy is filed under 'dated_copy' and the run
+    still ends "DONE"). A refusal is an answer, not a crash: the reason
+    and the report are logged whole and the GATE's exit code is returned
+    (2 blocked, 3 RealityScan absent, 4 asked wrongly) - never a
+    traceback, never the 1 that means "a model failed", and never 0
+    whatever the exception carries.
+    """
+    try:
+        return drive()
+    except rs_preflight.PreflightError as exc:
+        logging.getLogger('run_models').error(
+            '%s%s\nThe model run STOPPED: the preflight gate refused, so '
+            'the workflow it names was NOT started. Fix what is named '
+            'above, then re-run.', exc,
+            '' if exc.report is None else '\n' + exc.report.text())
+        return exc.exit_code or rs_preflight.EXIT_BLOCKED
 
 
 if __name__ == '__main__':

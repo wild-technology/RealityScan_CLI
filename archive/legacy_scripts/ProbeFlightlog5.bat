@@ -1,3 +1,16 @@
+:: ARCHIVED 2026-10-04 - owner answer 2026-10-04 ("yes": archive the other
+:: one-off scripts, HANDOFF 2026-10-03 decision 10).
+:: The FLIGHTLOG_ARCHITECTURE probes P1/P3/P4 (f57855c, 2026-08-08):
+:: full-path against basename row matching, a random-GUID params import,
+:: re-import + -update onto new priors. Settled: docs/
+:: FLIGHTLOG_ARCHITECTURE.md sec. 5b and FINDINGS 2026-08-08. It runs
+:: -exportXMP twice, into its own fixture copies (hard rule 0 has
+:: forbidden sidecars since 2026-08-16).
+:: Nothing called it and it had no rs_preflight.WORKFLOWS row (it cleared
+:: RS_WORKFLOW and gated base scope); the launch guard still refuses it
+:: by name.
+:: Everything below this header is the file as it left Scripts, byte for
+:: byte. FINDINGS 2026-10-04 [HARNESS].
 @echo off
 setlocal
 :: Probe round 5 (2026-08-08, FLIGHTLOG_ARCHITECTURE P1/P3/P4):
@@ -14,8 +27,12 @@ setlocal
 ::      positions follow the new priors without a re-align?
 ::   %1 probe base dir (contains images\, log_*.txt, params_*.xml)
 
+:: A probe has no row in rs_preflight.WORKFLOWS: the preflight gate runs in
+:: base scope (install, install xmls, app settings), whatever name a shell
+:: or a launcher left in RS_WORKFLOW.
+set "RS_WORKFLOW="
 call "%~dp0SetVariables.bat"
-if errorlevel 1 exit /b 1
+if errorlevel 1 exit /b %errorlevel%
 set "ErrorsFile=%ErrorPath%\errors_%RS_INSTANCE%.txt"
 set "base=%~1"
 set "StepLog=%base%\out\steps5.log"
@@ -23,7 +40,7 @@ if not exist "%base%\out\v_p4_before" mkdir "%base%\out\v_p4_before"
 if not exist "%base%\out\v_p4_after" mkdir "%base%\out\v_p4_after"
 echo probe5 start> "%StepLog%"
 
-call "%~dp0startRealityScan.bat"
+call "%~dp0startRealityScan.bat" gated
 if errorlevel 1 exit /b 1
 
 :: ----- P3: full-path rows pointing at a DIFFERENT folder's copies

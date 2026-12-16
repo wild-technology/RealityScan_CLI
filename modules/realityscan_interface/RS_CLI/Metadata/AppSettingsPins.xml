@@ -1,0 +1,51 @@
+<Configuration>
+  <!-- APP-GLOBAL PINS: the application settings every workflow needs
+       RealityScan to hold, applied with -set by the launchers
+       (startRealityScan.bat, RealityScanCLI, run_decimate) on boot, on
+       the reuse branch and on attach. modules/rs_preflight.py reads this
+       file (read_pins / pin_set_args) and compares it with what the
+       registry stores; it is the ONE list, so a pin is added or changed
+       here and nowhere else.
+
+       WHY A FILE. These five lived only on the boot line of
+       startRealityScan.bat, and that line never runs when an instance is
+       reused or attached to: the values were inherited from whatever the
+       instance was started with, and a GUI session that had changed one
+       was never corrected (rs-reference 03 sec. 1.6, the reuse trap).
+       They are app-global and PERSIST in the registry, so a pin applied
+       here also reaches the next interactive session - that is the
+       owner's auto repair policy (2026-10-02); RS_PREFLIGHT_REPAIR=hybrid
+       keeps them off a reused or attached instance.
+
+       What each one prevents (rs-reference 03 sec. 3.1):
+         appAutoSaveMode=false       autosave races the in-session identity
+                                     loop, and its recovery dialog hangs a
+                                     headless instance forever
+         appQuitOnError=false        warning-class results are routine; the
+                                     orchestrator decides, not the app
+         appProcessActionTime=0      fire the process hook for EVERY
+                                     process, not only those over 15 s
+         appProcessAction=ExecuteProgram
+                                     the hook is the per-operation result
+                                     channel (errors_INSTANCE.txt)
+         appIncSubdirs=true          without it -addFolder adds 0 images
+                                     from a tree of subfolders
+                                     (FINDINGS 2026-07-23)
+
+       appProcessExecCmd is DELIBERATELY ABSENT. It names the ErrorWriter
+       hook WITH the instance name baked in, so it is instance-specific
+       and is built by startRealityScan.bat for the instance it boots.
+       Pinned from here it would point every instance at one instance's
+       marker files; rs_preflight refuses this file if the key appears.
+
+       The .bat side never parses this file: startRealityScan.bat and
+       ModelToFinal.bat take the pins from
+       python -m modules.rs_preflight, so the repair policy applies.
+       Keep this comment free of double quotes and double dashes all the
+       same, the rule for every Metadata file (rs-reference 09). -->
+  <entry key="appAutoSaveMode" value="false"/>
+  <entry key="appQuitOnError" value="false"/>
+  <entry key="appProcessActionTime" value="0"/>
+  <entry key="appProcessAction" value="ExecuteProgram"/>
+  <entry key="appIncSubdirs" value="true"/>
+</Configuration>

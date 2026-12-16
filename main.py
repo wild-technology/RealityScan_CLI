@@ -10,6 +10,7 @@ import inquirer
 from module_base.parameter import Parameter
 from module_base.rs_module import RSModule
 from module_base.settings_store import SettingsStore
+from modules import rs_preflight
 from modules.extract_images.extract_images import ExtractImages
 from modules.georeference.georeference_images import GeoreferenceImages
 from modules.preprocess_images.preprocess_images import PreprocessImages
@@ -17,7 +18,8 @@ from modules.image_batcher.batch_directory import BatchDirectory
 from modules.realityscan_interface.realityscan_interface import RealityScanAlignment
 
 def initialize_logger() -> logging.Logger:
-    logging.basicConfig(level=logging.INFO)
+    logging.basicConfig(level=logging.INFO,
+                        format='%(asctime)s %(levelname)s %(message)s')
     logger = logging.getLogger(__name__)
     return logger
 
@@ -134,6 +136,13 @@ def build_arg_parser(params) -> argparse.ArgumentParser:
     runs (audit 2026-08-07).
     """
     parser = argparse.ArgumentParser(
+        description=("Run the dive-processing chain: extract images, "
+                     "georeference, preprocess, batch into zones, then align "
+                     "in RealityScan. Anything not given as a flag is asked "
+                     "for; the last answer is offered again (press Enter to "
+                     "keep it). Exit 0 = all modules finished, 1 = a module "
+                     "failed, 2/3/4 = refused before anything ran (see the "
+                     "preflight report)."),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "environment variables (persona audit 2026-08-08 - these were "
@@ -144,8 +153,11 @@ def build_arg_parser(params) -> argparse.ArgumentParser:
             "only for enabled\n"
             "                     modules; bare --help enables all modules "
             "to show everything)\n"
-            "  RS_NO_INTERACTIVE  1 = never prompt; missing required values "
-            "fail fast\n"
+            "  RS_NO_INTERACTIVE  1 = skip the module checklist (all modules, "
+            "or RS_MODULES).\n"
+            "                     Parameters not given as flags are STILL "
+            "asked; with a\n"
+            "                     closed stdin the stored answer is used\n"
             "  RS_ALIGN_PARAMS    alignment-settings XML override (changes "
             "the science -\n"
             "                     record it with the run)\n"
@@ -227,6 +239,44 @@ def update_parameters(params, modules) -> None:
     for mod in modules.values():
         mod.set_params(params)
 
+def preflight_modules(modules, logger) -> None:
+    """
+    Calls preflight() on EVERY enabled module before any of them runs.
+
+    The chain is extract -> georeference -> preprocess -> batch -> align
+    and a full dive takes ten hours or more. Each module's dependencies
+    used to be discovered when its own turn came, so alignment params
+    RealityScan would read wrongly, or a format GUID missing from the
+    install, stopped the run at stage five with the four stages before it
+    already spent. Asking every module up front costs milliseconds.
+
+    A refusal ends the run HERE, before the first validate_parameters()
+    or run(). Every module is still asked, so one pass shows everything
+    that has to be fixed; each report is logged whole (it names each
+    problem and what to do about it) and the process exits with the
+    GATE's exit code - 2 blocked, 3 RealityScan absent, 4 the gate was
+    asked wrongly; the first refusal's when several modules refuse - not
+    the 1 that a failed validation or a failed module means, so an
+    unattended caller can tell "nothing ran" from "a module failed".
+    (argparse also exits 2, on a command line it rejects; that happens
+    before this point and prints usage, not a report.)
+    """
+    refusals = []
+    for mod in modules.values():
+        try:
+            mod.preflight()
+        except rs_preflight.PreflightError as exc:
+            refusals.append(exc)
+            logger.error(
+                'Preflight for module %s REFUSED the run.\n%s%s',
+                mod.get_name(), exc,
+                '' if exc.report is None else '\n' + exc.report.text())
+    if refusals:
+        logger.error('No module was started: %d of %d enabled module(s) '
+                     'refused at preflight. Fix what the report(s) above '
+                     'name, then re-run.', len(refusals), len(modules))
+        sys.exit(refusals[0].exit_code or rs_preflight.EXIT_BLOCKED)
+
 def log_output_data(logger, output_data: dict[str, object], indent: int = 0) -> None:
     """
     Recursively logs output data.
@@ -259,6 +309,8 @@ def main(argv) -> None:
     for name, p in params.items():
         logger.info(f'  {name} ({p.cli_short}): {p.get_value()}')
 
+    preflight_modules(modules, logger)
+
     overall_data: dict[str, object] = {}
     for idx, mod in enumerate(modules.values()):
         ok, msg = mod.validate_parameters()
@@ -273,7 +325,25 @@ def main(argv) -> None:
             sys.exit(1)
 
         logger.info(f'Running module: {mod.get_name()}')
-        out = mod.run()
+        try:
+            out = mod.run()
+        except rs_preflight.PreflightError as exc:
+            # The launcher gates again at every launch - hours after
+            # preflight_modules() in a full chain, so a params file edited
+            # or an install file reverted in between is refused THERE.
+            # Same answer as at the start: the reason, the report and the
+            # gate's exit code, not a traceback. Unlike a refusal at the
+            # start, the modules before this one have run and their
+            # output is on disk.
+            logger.error(
+                '%s%s\nModule %s was REFUSED by the RealityScan preflight '
+                'at launch; stopping the pipeline here. Fix what is named '
+                'above, then re-run.', exc,
+                '' if exc.report is None else '\n' + exc.report.text(),
+                mod.get_name())
+            logger.info("Output Data:")
+            log_output_data(logger, overall_data)
+            sys.exit(exc.exit_code or rs_preflight.EXIT_BLOCKED)
         mod.finish()
         logger.info(f'Finished module: {mod.get_name()}')
         overall_data[mod.get_name()] = out or {}
@@ -297,7 +367,10 @@ def main(argv) -> None:
             # (observed on the H2024 run - georeference finished 8,197/8,197
             # and the pipeline died here before preprocessing).
             try:
-                input("Press enter to continue...")
+                nxt = (list(modules.values())[idx + 1].get_name()
+                       if idx + 1 < len(modules) else 'the next module')
+                input(f"{mod.get_name()} finished. Press Enter to start "
+                      f"{nxt} (Ctrl+C to stop here)...")
             except EOFError:
                 logger.info('No console attached - continuing automatically.')
 

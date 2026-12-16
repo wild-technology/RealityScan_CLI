@@ -1,7 +1,28 @@
 <Configuration>
+  <!-- DENSE POINT CLOUD, PLY, coordinate type 2 (Shifted project output).
+       ExportDeliverables.bat exports each component's raw high-poly
+       vertices with it, coloured, for local use: Nira takes no PLY point
+       cloud (it takes LAS - ModelExportParamsLAS_ProjectOutput.xml).
+
+       Changed on 2026-10-02: MvsExportcoordinatesystemtype 0 to 2.
+       Type 0 is RealityScan's local scene frame (nothing says where it is).
+       Type 1 is not usable for PLY either: PLY stores float32, and at UTM
+       magnitude a type 1 PLY keeps only ~0.06 m (easting) to ~1 m (a
+       -9.37 M northing) of resolution (FINDINGS 2026-10-02 export-frame
+       probe). Type 2 writes small centred floats and the offset in the
+       .rsInfo - the same per-component offset as the meshes of that
+       component.
+       Kept: rotation 0 0 0, scale 1 1 1, move 0 0 0, Custom, not by parts,
+       vertex colours on (the cloud is coloured in memory with
+       -calculateVertexColors first), MvsMeshExportInfoFile true. The owner's
+       GUI export of the PLY export dialog (_gui_reference/export_PLY.xml) is
+       still owed, so this file's completeness is not yet checked. -->
   <entry key="ModelExportFormatVersion" value="13"/>
   <entry key="MvsMeshExportCamerasAsModelPart" value="false"/>
   <entry key="MvsMeshExportTexturingAllowed" value="-1"/>
+  <entry key="MvsMeshExportTexturing_Color8_0" value="false"/>
+  <entry key="MvsMeshExportTexturing_Normal_0" value="false"/>
+  <entry key="MvsMeshExportTexturing_Unwrap_0" value="false"/>
   <entry key="MvsExportIsModelCoordinates" value="0"/>
   <entry key="MvsExportIsGeoreferenced" value="0x1"/>
   <entry key="MvsExportScaleZ" value="1.0"/>
@@ -11,7 +32,7 @@
   <entry key="MvsMeshExportNormals" value="true"/>
   <entry key="MvsMeshExportTexAlpha" value="false"/>
   <entry key="MvsMeshExportMaterials" value="false"/>
-  <entry key="MvsExportcoordinatesystemtype" value="0"/>
+  <entry key="MvsExportcoordinatesystemtype" value="2"/>
   <entry key="MvsMeshExportNormalsAllowed" value="-1"/>
   <entry key="MvsMeshExportNumberFormatAllowed" value="0"/>
   <entry key="MvsExportMoveZ" value="0.0"/>

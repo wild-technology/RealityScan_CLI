@@ -1,0 +1,65 @@
+<Configuration>
+  <!-- NIRA POINT CLOUD, LAS, coordinate type 1 (Project output).
+       ExportDeliverables.bat exports each component's dense cloud with it
+       for Nira; export_oracle and publish_nira name it when they refuse a
+       point cloud (POINTCLOUD_PRESET).
+
+       Type 1, not 2: a LAS reader takes the coordinates from the file and
+       never opens the .rsInfo that would carry a type 2 offset. LAS stores
+       integer records with a scale and an offset, so full project-output
+       coordinates keep their precision, which a float32 PLY cannot (FINDINGS
+       2026-10-02 export-frame probe: type 1 and type 2 LAS of one cloud
+       agree exactly once the offset is added). Export only with the project
+       and output coordinate system pinned to the site CRS (RS_PROJECT_CRS):
+       the coordinates in the file are in that system.
+
+       ModelExportParamsPLY_DensePoints.xml with one value changed,
+       MvsExportcoordinatesystemtype 1.
+       Kept: rotation 0 0 0, scale 1 1 1, move 0 0 0, Custom, not by parts,
+       vertex colours on (the cloud is coloured in memory with
+       -calculateVertexColors first), MvsMeshExportInfoFile true. The owner's
+       GUI export of the LAS export dialog (_gui_reference/export_LAS.xml) is
+       still owed, so this file's completeness is not yet checked. -->
+  <entry key="ModelExportFormatVersion" value="13"/>
+  <entry key="MvsMeshExportCamerasAsModelPart" value="false"/>
+  <entry key="MvsMeshExportTexturingAllowed" value="-1"/>
+  <entry key="MvsMeshExportTexturing_Color8_0" value="false"/>
+  <entry key="MvsMeshExportTexturing_Normal_0" value="false"/>
+  <entry key="MvsMeshExportTexturing_Unwrap_0" value="false"/>
+  <entry key="MvsExportIsModelCoordinates" value="0"/>
+  <entry key="MvsExportIsGeoreferenced" value="0x1"/>
+  <entry key="MvsExportScaleZ" value="1.0"/>
+  <entry key="MvsExportScaleY" value="1.0"/>
+  <entry key="MvsExportScaleX" value="1.0"/>
+  <entry key="MvsMeshExportTileType" value="0"/>
+  <entry key="MvsMeshExportNormals" value="true"/>
+  <entry key="MvsMeshExportTexAlpha" value="false"/>
+  <entry key="MvsMeshExportMaterials" value="false"/>
+  <entry key="MvsExportcoordinatesystemtype" value="1"/>
+  <entry key="MvsMeshExportNormalsAllowed" value="-1"/>
+  <entry key="MvsMeshExportNumberFormatAllowed" value="0"/>
+  <entry key="MvsExportMoveZ" value="0.0"/>
+  <entry key="MvsExportMoveX" value="0.0"/>
+  <entry key="MvsExportMoveY" value="0.0"/>
+  <entry key="MvsExportNormalRange" value="ZeroToOne"/>
+  <entry key="MvsMeshExportInfoFile" value="true"/>
+  <entry key="MvsMeshExportByParts" value="0"/>
+  <entry key="MvsMeshExportEmbeddTxrs" value="false"/>
+  <entry key="MvsMeshExportClassificationAllowed" value="0"/>
+  <entry key="MvsMeshExportCameras" value="0"/>
+  <entry key="MvsMeshExportMaterialsAllowed" value="-1"/>
+  <entry key="MvsExportRotationY" value="0.0"/>
+  <entry key="MvsExportRotationX" value="0.0"/>
+  <entry key="MvsExportRotationZ" value="0.0"/>
+  <entry key="MvsExportNormalFlipZ" value="false"/>
+  <entry key="MvsExportNormalFlipY" value="true"/>
+  <entry key="MvsExportNormalFlipX" value="false"/>
+  <entry key="MvsExportNormalSpace" value="Mikktspace"/>
+  <entry key="MvsMeshExportCamerasAllowed" value="-1"/>
+  <entry key="MvsMeshExportColors" value="true"/>
+  <entry key="MvsExportTransformationPreset" value="Custom"/>
+  <entry key="MvsMeshExportFileTypeSelectionDisplay" value="0"/>
+  <entry key="MvsMeshExportTexOneFile" value="0"/>
+  <entry key="MvsMeshExportEmbeddTxrsAllowed" value="-1"/>
+  <entry key="MvsMeshExportTexturing" value="0"/>
+</Configuration>

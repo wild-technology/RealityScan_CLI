@@ -275,8 +275,11 @@ def format_text(payload: dict) -> str:
     """ASCII-only human rendering (the cp1252 console crashes otherwise)."""
     lines = [f"workspace : {payload['workspace']}",
              f"verdict   : {payload['verdict'].upper()}"]
+    nothing = (f"NOTHING STARTED - no census or run found at "
+               f"{payload['workspace']}; check the path")
     if not payload.get("exists"):
         lines += [f"  ! {b}" for b in payload.get("blocking", [])]
+        lines += ["", nothing]
         return "\n".join(lines)
 
     counts = payload["counts"]
@@ -284,11 +287,15 @@ def format_text(payload: dict) -> str:
         f"components: {counts['components']} / {counts['cameras']:,} cameras"
         f"  modelled {counts['modelled']}  exported {counts['exported']}")
     lines.append("")
+    if all(st["status"] == "pending" for st in payload["stages"].values()):
+        lines += [nothing,
+                  "Next: check the --workspace path, or start with the "
+                  "first stage (Extract / Georeference).", ""]
     required = set(payload["required"])
     for key in STAGE_ORDER:
         st = payload["stages"][key]
         mark = "*" if key in required else " "
-        lines.append(f" {mark} {st['status']:8s} {st['title']:22s} "
+        lines.append(f" {mark} {st['status']:8s} {st['title']:24s} "
                      f"{st['summary']}")
     if payload["blocking"]:
         lines += ["", "BLOCKING:"]
@@ -296,13 +303,21 @@ def format_text(payload: dict) -> str:
     if payload["incomplete"]:
         lines += ["", "INCOMPLETE (required, not done):"]
         lines += [f"  - {i}" for i in payload["incomplete"]]
+    lines += ["", "* = this stage is required for the verdict"]
     return "\n".join(lines)
 
 
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m modules.verify",
-        description="Census and verify a results workspace. Emits JSON.")
+        description=("Check a results folder stage by stage, counting what is "
+                      "on disk (never trusting exit codes). Prints a "
+                      "readable report; --json prints JSON instead."),
+        epilog=("exit codes: 0 = ok (nothing blocked, required stages "
+                "done; also what an empty folder gives - read the "
+                "NOTHING STARTED line), 1 = incomplete, 2 = blocked "
+                "(do not export), 3 = folder not found or bad --require."),
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--workspace", "-w", required=True,
                         help="results root to census")
     parser.add_argument("--require", default="",

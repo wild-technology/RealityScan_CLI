@@ -8,11 +8,14 @@ setlocal
 :: scratch scene, clears, quits.
 ::   %1 scratch .rsproj path
 
+:: Names this script to the preflight gate SetVariables.bat ends with, and
+:: carries the gate's verdict out (2 blocked, 3 RealityScan absent, 4 usage).
+set "RS_WORKFLOW=%~nx0"
 call "%~dp0SetVariables.bat"
-if errorlevel 1 exit /b 1
+if errorlevel 1 exit /b %errorlevel%
 set "ErrorsFile=%ErrorPath%\errors_%RS_INSTANCE%.txt"
 
-call "%~dp0startRealityScan.bat"
+call "%~dp0startRealityScan.bat" gated
 if errorlevel 1 exit /b 1
 
 call :run -newScene || goto :fail

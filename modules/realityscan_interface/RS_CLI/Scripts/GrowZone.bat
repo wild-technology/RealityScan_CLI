@@ -71,8 +71,11 @@ setlocal
 :: registration census and restores calibration-only content (bug B7).
 
 echo Reading default variables
+:: Names this script to the preflight gate SetVariables.bat ends with, and
+:: carries the gate's verdict out (2 blocked, 3 RealityScan absent, 4 usage).
+set "RS_WORKFLOW=%~nx0"
 call "%~dp0SetVariables.bat"
-if errorlevel 1 exit /b 1
+if errorlevel 1 exit /b %errorlevel%
 set "AlignmentParams=%Metadata%\AlignmentParams.xml"
 :: Campaign override, same contract as AlignZone.bat (run3 2026-08-28):
 :: without this, grow re-aligns applied the REPO template's settings
@@ -83,8 +86,8 @@ if defined RS_ALIGN_PARAMS if not "%RS_ALIGN_PARAMS%" == "" set "AlignmentParams
 set "ResultsLog=%ErrorPath%\results_%RS_INSTANCE%.log"
 set "ErrorsFile=%ErrorPath%\errors_%RS_INSTANCE%.txt"
 
-if [%1] == [] ( echo ERROR: scene .rsproj argument required & exit /b 1 )
-if [%2] == [] ( echo ERROR: mode argument required & exit /b 1 )
+if [%1] == [] ( echo ERROR: scene .rsproj argument required. Nothing was started. & echo   Usage:   %~nx0 "SCENE.rsproj" MODE [PAYLOAD_FILE_OR_-] [FEATURE_SOURCE] [OUTPUT_DIR] [MIN_SIZE] [SECOND_LIST_OR_-] & echo   Modes:   global component merge export cleanup addgrow & echo   Example: %~nx0 "D:\dive\zone_1.rsproj" merge & exit /b 1 )
+if [%2] == [] ( echo ERROR: mode argument required. Nothing was started. & echo   Usage:   %~nx0 "SCENE.rsproj" MODE [PAYLOAD_FILE_OR_-] [FEATURE_SOURCE] [OUTPUT_DIR] [MIN_SIZE] [SECOND_LIST_OR_-] & echo   Modes:   global component merge export cleanup addgrow & echo   Example: %~nx0 "D:\dive\zone_1.rsproj" merge & exit /b 1 )
 set "scene_path=%~1"
 set "scene_stem=%~n1"
 set "mode=%~2"
@@ -143,7 +146,7 @@ echo Selection Commands: %RS_GROW_SELECT_CMDS%
 if "%RS_GROW_LOCK_ANCHOR%" == "1" echo Lock Anchor: ON - unverified until U18
 
 echo Starting RealityScan
-call "%~dp0startRealityScan.bat"
+call "%~dp0startRealityScan.bat" gated
 if errorlevel 1 exit /b 1
 
 echo Loading scene
@@ -246,15 +249,53 @@ goto :align_and_export
 :: ----------------------------------------------------- align + export
 :align_and_export
 echo Applying alignment settings from AlignmentParams.xml
-:: -align takes NO parameters in RealityScan 2.x; apply the sfm*/lis*
-:: keys via -set first (instant, FIFO-ordered before the queued align) -
-:: same pattern as AlignZone.bat: never align on instance defaults.
+:: -align takes NO parameters in RealityScan 2.x (a params xml passed to
+:: it is silently ignored), so every key goes in via -set first.
+:: Delegated commands queue FIFO, so the sets execute before the align;
+:: they are instant and need no completion wait.
+::
+:: EVERY entry is applied: this is AlignZone.bat's settings loop, ported
+:: line for line (owner decision 2026-10-03, conservative accuracies:
+:: the accuracies an align runs with come from the params file, never
+:: from whatever the instance holds). The sfm*/lis* filter this script
+:: carried until then dropped the 7 keys RealityScan's settings exporter
+:: writes under obfuscated ids - s235l s236l s237l (camera prior X/Y/Z
+:: accuracy), s251l s252l s253l (control point X/Y/Z), s254l (defined
+:: distance), rs-reference 03 sec. 4.4 - so every grow re-align applied
+:: 28 of the 35 settings and took those accuracies from the instance
+:: (FINDINGS 2026-10-02 [PREFLIGHT], the defect FINDINGS [NA168]
+:: 2026-08-15 fixed in AlignZone.bat only).
+::
+:: AlignZone's exclusions, for AlignZone's reasons (its comment has the
+:: measurements): the KEY gates the line, never token 1 - the angle
+:: bracket in token 1 is a cmd redirection and echoing it lost all 35
+:: settings; a key starts with a letter, which rejects the brace-led
+:: GUID of the Configuration header; the value is not empty; an app* key
+:: is REFUSED (application-wide, persists into the owner's GUI session),
+:: never skipped; and ZERO applied settings stops the pass rather than
+:: re-aligning on whatever the instance last held, exit code 0.
+:: testing\test_align_all_keys.py holds this loop to AlignZone's, byte
+:: for byte, and runs it under cmd over the shipped file.
+set /a applied_settings=0
 for /f usebackq^ tokens^=2^,4^ delims^=^" %%A in ("%AlignmentParams%") do (
-    echo %%A| %SystemRoot%\System32\findstr.exe /b /c:"sfm" /c:"lis" >nul
-    if not errorlevel 1 %RealityScan% -delegateTo %RS_INSTANCE% -set "%%A=%%B"
+    if not "%%B" == "" (
+        echo %%A| %SystemRoot%\System32\findstr.exe /b /r "[a-zA-Z]" >nul
+        if not errorlevel 1 (
+            echo %%A| %SystemRoot%\System32\findstr.exe /b /c:"app" >nul
+            if not errorlevel 1 (
+                echo ERROR: app-global key "%%A" found in the params file
+                goto :appGlobalKey
+            )
+            %RealityScan% -delegateTo %RS_INSTANCE% -set "%%A=%%B"
+            set /a applied_settings+=1
+        )
+    )
 )
+if %applied_settings% EQU 0 goto :noSettings
+echo Applied %applied_settings% alignment setting(s) from %AlignmentParams%
 
-echo Aligning - this may take a long time
+echo Aligning - this may take hours.
+echo   Live progress: %ErrorPath%\progress_%RS_INSTANCE%.txt
 call :run -align || goto :fail
 
 if "%did_lock%" == "1" (
@@ -326,6 +367,24 @@ if defined RS_PROJECTS_DIR if defined RS_PROJECT_LABEL (
 
 %RealityScan% -delegateTo %RS_INSTANCE% -quit
 exit /b 0
+
+:: Both refusals come BEFORE the -align and before any save: the pass
+:: stops through :fail, the scene on disk is the one the driver
+:: checkpointed, and nothing was re-aligned on settings nobody chose.
+:appGlobalKey
+echo ERROR: %AlignmentParams% names an app-global (app*) setting.
+echo   app* keys are application-wide: they persist into the user's own
+echo   RealityScan GUI session, so they need per-instance approval
+echo   (docs/AGENT_OPERATIONS.md rule 9). Set them deliberately in a
+echo   workflow, not through the params file.
+goto :fail
+
+:noSettings
+echo ERROR: ZERO alignment settings were applied from %AlignmentParams%.
+echo   The file exists but no "entry key=... value=..." pair could be
+echo   parsed from it. The params file is authoritative for what it
+echo   names - applying none of it is not reproducible; see AlignZone.bat.
+goto :fail
 
 :fail
 echo ERROR: grow workflow failed - see %ErrorsFile% and the RealityScan log

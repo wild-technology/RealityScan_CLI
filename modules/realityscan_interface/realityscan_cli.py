@@ -43,6 +43,26 @@ Race-condition rules enforced here:
   polled ``tasklist`` for ``RealityCapture.exe``, which silently matched
   nothing once the executable became ``RealityScan.exe``).
 
+Preflight
+---------
+Both launch paths call ``modules.rs_preflight.gate`` before they take the
+lock, clear a marker or touch an instance: it verifies (and, per the repair
+policy, repairs) the install, the params files this workflow reads, the
+install's format files and the app-global settings RealityScan keeps in
+the registry. A blocked gate raises ``PreflightError`` out of the launch
+method and nothing is started. The child ``.bat`` runs with a handshake
+(``RS_PREFLIGHT_DONE``) on ITS environment only, so the gate at the end of
+``SetVariables.bat`` does not repeat the checks; the same environment names
+this interpreter (``RS_PYTHON``) for that script to run its own queries on.
+App-global pins are delivered ONCE per execution, by whoever can verify
+them: ``startRealityScan.bat`` for an instance it boots or reuses; the
+workflow script itself when it attaches and has an ``:applyPins``
+(``ModelToFinal.bat``, the one ``attach_pins`` row in
+``rs_preflight.WORKFLOWS`` since NightGrow.bat was archived 2026-10-03);
+and :meth:`RealityScanCLI.run_attach_script`
+(:func:`apply_preflight_pins`) for any other attached script. Either way
+the launcher logs every pin whose stored value differs.
+
 Multi-GPU
 ---------
 RealityScan uses every CUDA GPU by default. To pin an instance to specific
@@ -230,6 +250,201 @@ def assert_bat_safe(args, script_name: str = '') -> None:
                 f'silently (the process still returns 0): {arg!r}. '
                 'Rename the folder/component, or pass the value through a '
                 'file or an environment variable (CONTRIBUTING.md hard rule 8).')
+
+
+def _rs_preflight():
+    """``modules.rs_preflight``, imported when a launch needs it - NEVER at
+    the top of this module.
+
+    ``modules.flightlog_format`` imports EXECUTABLE_CANDIDATES from THIS
+    module while it loads, and the preflight reaches flightlog_format. A
+    top-level import here closes that loop, and whether it then raises
+    ImportError depends on which of the three a driver happened to import
+    first - the kind of failure that appears on one entry point only.
+    """
+    try:
+        from .. import rs_preflight
+    except ImportError:
+        repo = os.path.dirname(os.path.dirname(_THIS_DIR))
+        if repo not in sys.path:
+            sys.path.insert(0, repo)
+        from modules import rs_preflight
+    return rs_preflight
+
+
+def _preflight_child_env(env: dict, preflight, workflow: str,
+                         mode: str) -> None:
+    """Put on the CHILD's environment (never os.environ) what the gate at
+    the end of SetVariables.bat reads, for both launch paths alike.
+
+    RS_WORKFLOW / RS_PREFLIGHT_MODE: the workflow and mode THIS launcher
+    gated, not whatever the operator's shell happens to hold. A workflow
+    script overwrites the first with its own name, and that name is what
+    the handshake is matched against; the mode matters when the script
+    does not declare one - the .bat side would otherwise measure "boot or
+    reuse" for an attach.
+
+    RS_PYTHON: the interpreter the child's gate and its `--pins` query run
+    on. SetVariables.bat tries RS_PYTHON, then `py -3`, then `python`, and
+    stops the workflow with exit 5 when none answers - AFTER this launcher
+    has already gated and taken the lock. The NA165/NA168 machine has no
+    py launcher and a scheduled task's PATH is not the operator's, while
+    this process is by construction an interpreter that imports
+    modules.rs_preflight. So it names itself. An RS_PYTHON the operator
+    set is left alone: SetVariables.bat tries it first and falls back out
+    loud if it does not run.
+
+    The pins themselves are NOT passed: the scripts ask rs_preflight for
+    them (--pins), so the repair policy is applied in one place.
+    """
+    env[preflight.WORKFLOW_ENV] = workflow
+    env[preflight.MODE_ENV] = mode
+    if sys.executable and not (env.get('RS_PYTHON') or '').strip():
+        env['RS_PYTHON'] = sys.executable
+
+
+def announce_script_pins(script: str, instance: str, report, logger) -> int:
+    """Say which app-global pins a workflow script is about to set on the
+    instance it attaches to, WITHOUT delegating them; returns how many.
+
+    For a script that applies the pins itself (rs_preflight
+    .applies_attach_pins: ModelToFinal.bat, the only one). The delivery
+    is the script's - one verified :run per pin - but only the gate's
+    report knows what the registry stored, so "every change logged" is
+    still said here, in the launcher's log, before the script starts:
+    one warning per pin whose stored value differs or could not be read.
+    """
+    pins = [pin for pin in report.pins if pin.get('apply')]
+    if not pins:
+        # hybrid / refuse, a bypassed gate, or an outer launcher's
+        # handshake: the script's own `--pins` query comes back empty too.
+        logger.info(
+            'Preflight: no app-global pin is set on instance "%s" for %s '
+            '(the repair policy keeps them off an instance that was '
+            'already running, or the gate did not run).', instance, script)
+        return 0
+    changed = 0
+    for pin in pins:
+        pair = f"{pin['key']}={pin['value']}"
+        if pin.get('differs') is None:
+            changed += 1
+            logger.warning(
+                'Preflight pin to be set on instance "%s" by %s: %s (its '
+                'stored value could not be read, so whether this changes '
+                'it is unknown). App-global: it persists into the next GUI '
+                'session.', instance, script, pair)
+        elif pin['differs']:
+            changed += 1
+            logger.warning(
+                'Preflight pin to be CHANGED on instance "%s" by %s: %s '
+                '(the registry stored %s). App-global: it persists into '
+                'the next GUI session.', instance, script, pair,
+                pin.get('registry') if pin.get('registry') is not None
+                else "nothing - RealityScan's own default")
+    logger.info(
+        'Preflight: %s applies the %d app-global pin(s) to instance "%s" '
+        'itself, each through its own verified :run, so they are not '
+        'delegated from here as well; %d differ from the stored value or '
+        'could not be compared.', script, len(pins), instance, changed)
+    return len(pins)
+
+
+def apply_preflight_pins(exe: str, instance: str, report, logger) -> int:
+    """Delegate the preflight gate's app-global pins to an ALREADY-RUNNING
+    instance, one ``-delegateTo`` per pin; returns how many were sent.
+
+    A booted instance gets its pins from startRealityScan.bat. One that is
+    attached to - by :meth:`RealityScanCLI.run_attach_script`, or by
+    run_decimate.Rs, the delegation helper the campaign drivers build -
+    was started by a GUI session or another checkout, so nothing on its
+    boot line was ours, and the gate's verdict for attach mode ("the
+    launcher sets <key>=<value> on this attach") is only true if this
+    function makes it true. It lives here, once, because hard rule 1 says
+    there is one place that talks to RealityScan.
+
+    ``report.pin_commands()`` is the whole decision: it is empty under
+    RS_PREFLIGHT_REPAIR=hybrid/refuse (the pins are app-global and persist
+    into the owner's GUI session, so those policies keep them off an
+    instance that was already running), when the gate was bypassed, and
+    when an outer launcher's handshake excused this gate. Nothing is added
+    to it here.
+
+    ``-set`` is instant and FIFO-ordered ahead of whatever is queued next,
+    so no -waitCompleted is needed [rs-reference 03 sec. 1.3]. The pair is
+    its own argv element and never crosses a .bat boundary, so cmd cannot
+    split it (the err:7155 trap, hard rule 8).
+
+    FAILS CLOSED. ``-delegateTo`` returns at hand-over and its exit code
+    says nothing about the command - but a NON-ZERO one means the instance
+    is not there to hand over to [rs-reference 01 sec. 6.3], and a call
+    that does not return leaves it unknown whether the instance took the
+    setting. Either way the work would run on whatever the instance
+    holds, exit code 0, so PreflightError is raised (with the report) and
+    the caller starts nothing.
+
+    ``logger`` needs ``info`` and ``warning``; every pin whose stored value
+    differed is a warning of its own - it is a change to a setting that
+    outlives this run.
+    """
+    commands = report.pin_commands()
+    if not commands:
+        return 0
+    preflight = _rs_preflight()
+    pins = {pin['key']: pin for pin in report.pins}
+    changed = 0
+    for sent, command in enumerate(commands):
+        pair = command[1]
+        key = pair.partition('=')[0]
+        try:
+            result = subprocess.run(
+                [exe, '-delegateTo', instance] + list(command),
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=STATUS_CALL_TIMEOUT_SECONDS,
+                creationflags=_NO_WINDOW
+            )
+        except subprocess.TimeoutExpired:
+            raise preflight.PreflightError(
+                f'RealityScan preflight could not apply the app-global pin '
+                f'{pair} to instance "{instance}": -delegateTo did not '
+                f'return within {STATUS_CALL_TIMEOUT_SECONDS} s, so whether '
+                f'the instance took the setting is unknown ({sent} of '
+                f'{len(commands)} pin(s) were handed over before it). '
+                f'Nothing further was started. Check the instance (hung, or '
+                f'waiting behind a dialog), then re-run - or set '
+                f'{preflight.REPAIR_ENV}=hybrid to attach without pushing '
+                f'pins.', report) from None
+        if result.returncode != 0:
+            raise preflight.PreflightError(
+                f'RealityScan preflight could not apply the app-global pin '
+                f'{pair} to instance "{instance}": -delegateTo exited '
+                f'{result.returncode}, which means the instance is not '
+                f'reachable - not that the setting was refused ({sent} of '
+                f'{len(commands)} pin(s) were handed over before it). '
+                f'Nothing further was started. Check the instance is still '
+                f'running (-getStatus), then re-run.', report)
+        pin = pins.get(key, {})
+        if pin.get('differs') is None:
+            # The registry record could not be read, so this may or may not
+            # be a change; said out loud rather than assumed equal.
+            changed += 1
+            logger.warning(
+                'Preflight pin set on instance "%s": %s (its stored value '
+                'could not be read, so whether this changes it is unknown). '
+                'App-global: it persists into the next GUI session.',
+                instance, pair)
+        elif pin['differs']:
+            changed += 1
+            logger.warning(
+                'Preflight pin CHANGED on instance "%s": %s (the registry '
+                'stored %s). App-global: it persists into the next GUI '
+                'session.', instance, pair,
+                pin.get('registry') if pin.get('registry') is not None
+                else "nothing - RealityScan's own default")
+    logger.info(
+        'Preflight: %d app-global pin(s) delegated to instance "%s" with '
+        '-set; %d differed from the stored value or could not be compared.',
+        len(commands), instance, changed)
+    return len(commands)
 
 
 def set_project_save_env(zone_images_root: str, label: str) -> str:
@@ -602,20 +817,51 @@ class RealityScanCLI:
                 '(finish_model.py / RealityScanCLI.run_attach_script), '
                 'which never boots and never resets.')
 
-        os.makedirs(log_dir, exist_ok=True)
+        # PREFLIGHT GATE (2026-10-02). NA167's deliverables went out in
+        # local coordinates because an export preset said so and nothing
+        # had ever read a params file's content: RealityScan did what the
+        # file said, exit code 0. The gate checks what this workflow will
+        # actually read - the .xml paths among its arguments, the files its
+        # WORKFLOWS row names, the install's format files, the stored app
+        # settings - and repairs what the policy allows.
+        #
+        # HERE, after the two pure argument refusals (the gate can WRITE:
+        # a repaired params file, a report - a launch those refuse anyway
+        # should change nothing first) and BEFORE the lock, the leftover-
+        # instance -quit and the marker clear: a blocked gate must leave
+        # no trace of a launch. PreflightError is deliberately NOT turned
+        # into WorkflowResult(success=False). merge_zones' auto_model loop
+        # records a failed result and moves on to the next component, and
+        # run_models files a failed SaveProjectCopy under 'dated_copy' and
+        # still ends "DONE" - both would log the refusal and walk past it.
+        # It reaches the caller as itself, like the ValueError and
+        # RuntimeError above, with .report saying why.
+        preflight = _rs_preflight()
         stamp = time.strftime('%Y-%m-%d_%H-%M-%S')
+        workflow = os.path.basename(script_name)
+        report = preflight.gate(
+            workflow, preflight.params_in_args(args), mode='boot', exe=exe,
+            log_dir=log_dir, logger=self.logger, stamp=stamp)
+
+        os.makedirs(log_dir, exist_ok=True)
         log_path = os.path.join(log_dir, f'output_{stamp}.txt')
-        # Shares the workflow log's timestamp so the trace and the narrative
+        # Shares the workflow log's timestamp (as does the gate's
+        # rs_preflight_<stamp>.json) so the trace and the narrative
         # of the same run are trivially paired. Every workflow gets one -
         # a crash is never predictable in advance. basename() because
         # script_name may be an absolute path (tests use stub scripts).
         resource_csv = os.path.join(
             log_dir,
-            f'resources_{os.path.splitext(os.path.basename(script_name))[0]}_{stamp}.csv')
+            f'resources_{os.path.splitext(workflow)[0]}_{stamp}.csv')
 
         env = os.environ.copy()
         env['RS_EXECUTABLE'] = exe
         env['RS_INSTANCE'] = self.instance_name
+        # What the gate at the end of SetVariables.bat reads: the workflow
+        # and mode this launcher gated, and the interpreter to run it on.
+        # The handshake below excuses the child only for the workflow it
+        # names.
+        _preflight_child_env(env, preflight, workflow, 'boot')
         gpu_devices = gpu_devices if gpu_devices is not None else self.settings.get('realityscan', 'gpu_devices')
         if gpu_devices:
             env['RS_GPU_DEVICES'] = str(gpu_devices)
@@ -659,40 +905,48 @@ class RealityScanCLI:
             # stdout/stderr, so the new console would show nothing and a
             # start ""-launched instance would inherit a capturing parent's
             # pipe (the boot-deadlock trap, FINDINGS 2026-08-07).
-            if display_output:
-                # Invoke the .bat by absolute path WITHOUT an explicit
-                # 'cmd /c' prefix: a bare script name fails to resolve when
-                # NoDefaultCurrentDirectoryInExePath is set (e.g. Git Bash),
-                # and prefixing cmd /c ourselves breaks when the checkout
-                # path contains spaces (cmd strips the outer quotes).
-                # Python's subprocess handles .bat quoting correctly.
-                process = subprocess.Popen(
-                    [script_path] + list(args),
-                    cwd=SCRIPTS_DIR, env=env,
-                    creationflags=creationflags,
-                )
-                self._monitor_until_exit(process, resource_csv)
-                log_path = None
-            else:
-                with open(log_path, 'w', encoding='utf-8', errors='replace') as log_file:
-                    # stdin=DEVNULL, as in wildscan/runner.py: CREATE_NO_WINDOW
-                    # gives the .bat a console nobody can type into, and a
-                    # hidden console is still a TTY - a 'set /P' or CHOICE in a
-                    # workflow script would block forever on input that can
-                    # never arrive (the hidden-console hang, FINDINGS
-                    # 2026-08-31). No shipped RS_CLI script reaches an
-                    # unguarded read today, so this is hardening against the
-                    # next one, not a live bug. Safe to add only because
-                    # stdout already goes to a FILE: nothing here can inherit
-                    # a pipe.
+            #
+            # The handshake goes on `env` - the CHILD's environment, never
+            # os.environ - and only for the life of the child: the .bat
+            # calls SetVariables.bat, whose own gate would otherwise run
+            # every check a second time. It is a token file plus this
+            # process's pid, removed however the block exits, so a value
+            # left behind in a shell can never excuse a hand-run script.
+            with preflight.child_env_marked(env, report):
+                if display_output:
+                    # Invoke the .bat by absolute path WITHOUT an explicit
+                    # 'cmd /c' prefix: a bare script name fails to resolve when
+                    # NoDefaultCurrentDirectoryInExePath is set (e.g. Git Bash),
+                    # and prefixing cmd /c ourselves breaks when the checkout
+                    # path contains spaces (cmd strips the outer quotes).
+                    # Python's subprocess handles .bat quoting correctly.
                     process = subprocess.Popen(
                         [script_path] + list(args),
                         cwd=SCRIPTS_DIR, env=env,
-                        stdin=subprocess.DEVNULL,
-                        stdout=log_file, stderr=subprocess.STDOUT,
                         creationflags=creationflags,
                     )
                     self._monitor_until_exit(process, resource_csv)
+                    log_path = None
+                else:
+                    with open(log_path, 'w', encoding='utf-8', errors='replace') as log_file:
+                        # stdin=DEVNULL, as in wildscan/runner.py: CREATE_NO_WINDOW
+                        # gives the .bat a console nobody can type into, and a
+                        # hidden console is still a TTY - a 'set /P' or CHOICE in a
+                        # workflow script would block forever on input that can
+                        # never arrive (the hidden-console hang, FINDINGS
+                        # 2026-08-31). No shipped RS_CLI script reaches an
+                        # unguarded read today, so this is hardening against the
+                        # next one, not a live bug. Safe to add only because
+                        # stdout already goes to a FILE: nothing here can inherit
+                        # a pipe.
+                        process = subprocess.Popen(
+                            [script_path] + list(args),
+                            cwd=SCRIPTS_DIR, env=env,
+                            stdin=subprocess.DEVNULL,
+                            stdout=log_file, stderr=subprocess.STDOUT,
+                            creationflags=creationflags,
+                        )
+                        self._monitor_until_exit(process, resource_csv)
 
             return_code = process.returncode
 
@@ -747,6 +1001,26 @@ class RealityScanCLI:
         # the whole point of attach mode) and rides separately from args.
         assert_bat_safe(args, script_name)
 
+        # PREFLIGHT GATE, for run_batch_script's reasons and at the same
+        # point: before the lock, before any marker is touched, and here
+        # before the instance is even probed. mode='attach' because the
+        # instance was started by someone else: a first-launch finding is
+        # then a warning (a running instance proves RealityScan has been
+        # started), and whether app-global pins are pushed into it is the
+        # repair policy's call. The gate can also raise for
+        # 'instance-restart': an install format file was written - by
+        # this gate just now, or by anyone since the instance started -
+        # underneath an instance that loaded the old one. That is a block
+        # like any other and is NEVER retried from here: the gate keeps
+        # refusing while a RealityScan process older than the file is
+        # running, and only restarting that instance clears it.
+        preflight = _rs_preflight()
+        stamp = time.strftime('%Y-%m-%d_%H-%M-%S')
+        workflow = os.path.basename(script_name)
+        report = preflight.gate(
+            workflow, preflight.params_in_args(args), mode='attach', exe=exe,
+            log_dir=log_dir, logger=self.logger, stamp=stamp)
+
         # Difference (a): REFUSE to start an instance. run_batch_script's
         # contract is "own the instance's whole lifecycle"; attach mode's
         # is "never boot, never reset". Booting from here would go through
@@ -775,16 +1049,20 @@ class RealityScanCLI:
                 'GUI if this stalls.', instance, STATUS_CALL_TIMEOUT_SECONDS)
 
         os.makedirs(log_dir, exist_ok=True)
-        stamp = time.strftime('%Y-%m-%d_%H-%M-%S')
         log_path = os.path.join(log_dir, f'output_{stamp}.txt')
         # Difference (e) is a NON-difference: attach runs still get the
         # same run log and resource CSV as batch runs, same naming scheme.
         resource_csv = os.path.join(
             log_dir,
-            f'resources_{os.path.splitext(os.path.basename(script_name))[0]}_{stamp}.csv')
+            f'resources_{os.path.splitext(workflow)[0]}_{stamp}.csv')
 
         env = os.environ.copy()
         env['RS_EXECUTABLE'] = exe
+        # As in run_batch_script, for the child's own gate when the
+        # handshake does not excuse it. 'attach' matters here: the .bat
+        # side defaults to 'boot', which would judge this attach by the
+        # boot rules.
+        _preflight_child_env(env, preflight, workflow, 'attach')
         # No RS_GPU_DEVICES/CUDA_VISIBLE_DEVICES here: GPU pinning is a
         # boot-time property of the instance, and attach mode never boots.
 
@@ -828,6 +1106,32 @@ class RealityScanCLI:
                                     'the workflow marker gate may abort on it.',
                                     path)
 
+            # Difference (f): the app-global pins. Batch mode's reach the
+            # instance through startRealityScan.bat; nothing boots in
+            # attach mode, so they are delegated from HERE - under the
+            # lock (it is a delegation to the target like any other) and
+            # AFTER the own-marker clear above, so that a pin the instance
+            # rejects lands in a marker the workflow's own gate still
+            # reads, instead of being wiped as "stale".
+            #
+            # EXCEPT for a script that applies them itself (ModelToFinal
+            # .bat, the one `attach_pins` row in rs_preflight.WORKFLOWS;
+            # it must, a hand run has no launcher). ONE delivery, and
+            # the script's is the verified one: each pin goes through
+            # its :run, which checks the instance after it
+            # (ModelToFinal.bat baselines -getStatus lastError / rev).
+            # Sent from here as well
+            # - instant, unverified - a pin a GUI instance refused would
+            # already be standing in the sticky lastError when
+            # ModelToFinal.bat baselines it, and that script would file
+            # its own identical failure as "stale carry-over" and carry
+            # on. What changes is still said here, because only the report
+            # knows what was stored.
+            if preflight.applies_attach_pins(workflow):
+                announce_script_pins(workflow, instance, report, self.logger)
+            else:
+                apply_preflight_pins(exe, instance, report, self.logger)
+
             creationflags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
 
             # Difference (c): the target instance rides as the script's
@@ -835,7 +1139,11 @@ class RealityScanCLI:
             # RS_INSTANCE. RS_INSTANCE keeps meaning "the instance this
             # checkout boots and owns", which is what lets the script's own
             # marker-file gate tell own markers from foreign ones.
-            with open(log_path, 'w', encoding='utf-8', errors='replace') as log_file:
+            #
+            # The handshake is on the child's environment only and lives
+            # exactly as long as the child (see run_batch_script).
+            with preflight.child_env_marked(env, report), \
+                    open(log_path, 'w', encoding='utf-8', errors='replace') as log_file:
                 # stdin=DEVNULL for run_batch_script's reason, with no
                 # exception here: attach mode is ALWAYS CREATE_NO_WINDOW, so
                 # an unguarded prompt in a workflow script has no console

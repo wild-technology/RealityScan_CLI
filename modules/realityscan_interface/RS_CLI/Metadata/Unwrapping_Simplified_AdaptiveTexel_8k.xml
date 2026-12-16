@@ -1,0 +1,15 @@
+<Configuration id="{54A4029C-DE57-43F6-8F81-75C62E159021}">
+  <entry key="unwrapCheckerBoardCellCount" value="8"/>
+  <entry key="unwrapButtonDisabled" value="0"/>
+  <entry key="unwrapGutter" value="2"/>
+  <entry key="unwrapMinTexResolution" value="1024"/>
+  <entry key="chartDefragment" value="true"/>
+  <entry key="unwrapStyle" value="AdaptiveTexelSize"/>
+  <entry key="unwrapMinTexelSizeType" value="1"/>
+  <entry key="unwrapMaxTexelSizeType" value="0"/>
+  <entry key="unwrapFillTextures" value="0x1"/>
+  <entry key="unwrapFillTexWithCheckerboardYesNo" value="false"/>
+  <entry key="unwrapMaxTexResolution" value="8192"/>
+  <entry key="unwrapLargeTriangleRemovalThr" value="400"/>
+  <entry key="unwrapMethod" value="Geometric"/>
+</Configuration>

@@ -1,3 +1,16 @@
+:: ARCHIVED 2026-10-04 - owner answer 2026-10-04 ("yes": archive the other
+:: one-off scripts, HANDOFF 2026-10-03 decision 10).
+:: The pre-consolidation align-and-model workflow, DEPRECATED since
+:: 2026-07-23 (its own header below) and kept only for
+:: testing/run_zone9_tests.py, the 2026-07-21 zone_9 CLAHE A/B harness,
+:: archived with it in archive/campaign_drivers/. It also runs
+:: -exportXMPForSelectedComponent, which writes poses beside the images
+:: (hard rule 0). Its rs_preflight.WORKFLOWS row and the tests that ran
+:: it were removed with the move; the launch guard still refuses it by
+:: name. The body carries the 2026-10-02/03 ports (the gate,
+:: :applyReconstruction, AlignZone all-keys loop).
+:: Everything below this header is the file as it left Scripts, byte for
+:: byte. FINDINGS 2026-10-04 [HARNESS].
 @echo off
 setlocal
 :: DEPRECATED (2026-07-23): production zone alignment now uses
@@ -21,9 +34,15 @@ setlocal
 :: error (see startRealityScan.bat and ErrorWriter.bat).
 
 echo Reading default variables
+:: Names this script to the preflight gate SetVariables.bat ends with, and
+:: carries the gate's verdict out (2 blocked, 3 RealityScan absent, 4 usage).
+set "RS_WORKFLOW=%~nx0"
 call "%~dp0SetVariables.bat"
-if errorlevel 1 exit /b 1
+if errorlevel 1 exit /b %errorlevel%
 set "MetadataDir=%Metadata%"
+:: The canonical file only: this deprecated script never honoured
+:: RS_ALIGN_PARAMS, and its rs_preflight.WORKFLOWS row scopes it that way.
+set "AlignmentParams=%MetadataDir%\AlignmentParams.xml"
 set "HighModelTexture=%MetadataDir%\Texturing_HighPolyTexture.xml"
 set "SimplifiedModelTexture=%MetadataDir%\Texturing_SimplifiedTexture.xml"
 set "SimplifyParams=%MetadataDir%\SimplifyAutomationParams.xml"
@@ -120,8 +139,13 @@ if /i "%simplify_model%" == "true" set SIMPLIFY_MODEL_BOOL=1
 if /i "%simplify_model%" == "y" set SIMPLIFY_MODEL_BOOL=1
 if "%simplify_model%" == "1" set SIMPLIFY_MODEL_BOOL=1
 
+:: Before the boot, as AlignZone.bat does: for /f over a missing file only
+:: says so on stderr, and the count below would then stop the run with
+:: the instance already up and the images loaded.
+if not exist "%AlignmentParams%" ( echo ERROR: AlignmentParams.xml not found: %AlignmentParams% & exit /b 1 )
+
 echo Starting RealityScan
-call "%~dp0startRealityScan.bat"
+call "%~dp0startRealityScan.bat" gated
 if errorlevel 1 exit /b 1
 
 echo Adding images to project
@@ -138,12 +162,49 @@ if not "%flight_log_dir%" == "" (
 )
 
 echo Applying alignment settings from AlignmentParams.xml
-:: Never align on instance defaults (policy 2026-07-23): apply the
-:: sfm*/lis* keys via instant delegated -set, FIFO-ordered before -align.
-for /f usebackq^ tokens^=2^,4^ delims^=^" %%A in ("%MetadataDir%\AlignmentParams.xml") do (
-    echo %%A| %SystemRoot%\System32\findstr.exe /b /c:"sfm" /c:"lis" >nul
-    if not errorlevel 1 %RealityScan% -delegateTo %RS_INSTANCE% -set "%%A=%%B"
+:: -align takes NO parameters in RealityScan 2.x (a params xml passed to
+:: it is silently ignored), so every key goes in via -set first.
+:: Delegated commands queue FIFO, so the sets execute before the align;
+:: they are instant and need no completion wait.
+::
+:: EVERY entry is applied: this is AlignZone.bat's settings loop, ported
+:: line for line (owner decision 2026-10-03, conservative accuracies:
+:: the accuracies an align runs with come from the params file, never
+:: from whatever the instance holds). The sfm*/lis* filter this script
+:: carried until then dropped the 7 keys RealityScan's settings exporter
+:: writes under obfuscated ids - s235l s236l s237l (camera prior X/Y/Z
+:: accuracy), s251l s252l s253l (control point X/Y/Z), s254l (defined
+:: distance), rs-reference 03 sec. 4.4 - 28 of the 35 settings applied
+:: (FINDINGS 2026-10-02 [PREFLIGHT], the defect FINDINGS [NA168]
+:: 2026-08-15 fixed in AlignZone.bat only).
+::
+:: AlignZone's exclusions, for AlignZone's reasons (its comment has the
+:: measurements): the KEY gates the line, never token 1 - the angle
+:: bracket in token 1 is a cmd redirection and echoing it lost all 35
+:: settings; a key starts with a letter, which rejects the brace-led
+:: GUID of the Configuration header; the value is not empty; an app* key
+:: is REFUSED (application-wide, persists into the owner's GUI session),
+:: never skipped; and ZERO applied settings stops the run rather than
+:: aligning on whatever the instance last held, exit code 0 (audit
+:: 2026-08-07). testing\test_align_all_keys.py holds this loop to
+:: AlignZone's, byte for byte, and runs it under cmd over the shipped file.
+set /a applied_settings=0
+for /f usebackq^ tokens^=2^,4^ delims^=^" %%A in ("%AlignmentParams%") do (
+    if not "%%B" == "" (
+        echo %%A| %SystemRoot%\System32\findstr.exe /b /r "[a-zA-Z]" >nul
+        if not errorlevel 1 (
+            echo %%A| %SystemRoot%\System32\findstr.exe /b /c:"app" >nul
+            if not errorlevel 1 (
+                echo ERROR: app-global key "%%A" found in the params file
+                goto :appGlobalKey
+            )
+            %RealityScan% -delegateTo %RS_INSTANCE% -set "%%A=%%B"
+            set /a applied_settings+=1
+        )
+    )
 )
+if %applied_settings% EQU 0 goto :noSettings
+echo Applied %applied_settings% alignment setting(s) from %AlignmentParams%
 
 echo Aligning images
 call :run -align || goto :fail
@@ -164,6 +225,7 @@ call :run -exportSelectedComponentDir "%output_dir%" || goto :fail
 if not defined GENERATE_MODEL_BOOL goto :saveProject
 
 echo Generating model
+call :applyReconstruction || goto :fail
 call :run -calculateHighModel || goto :fail
 call :run -renameSelectedModel "HighPoly" || goto :fail
 
@@ -236,6 +298,21 @@ echo Shutting down RealityScan instance %RS_INSTANCE%
 %RealityScan% -delegateTo %RS_INSTANCE% -quit
 exit /b 0
 
+:appGlobalKey
+echo ERROR: %AlignmentParams% names an app-global (app*) setting.
+echo   app* keys are application-wide: they persist into the user's own
+echo   RealityScan GUI session, so they need per-instance approval
+echo   (docs/AGENT_OPERATIONS.md rule 9). Set them deliberately in this
+echo   workflow - appIncSubdirs already is - not through the params file.
+goto :fail
+
+:noSettings
+echo ERROR: ZERO alignment settings were applied from %AlignmentParams%.
+echo   The file exists but no "entry key=... value=..." pair could be
+echo   parsed from it. The params file is authoritative for what it
+echo   names - applying none of it is not reproducible; see AlignZone.bat.
+goto :fail
+
 :fail
 echo ERROR: Workflow failed - see %ErrorsFile% and the RealityScan log
 %RealityScan% -delegateTo %RS_INSTANCE% -quit
@@ -273,3 +350,53 @@ if exist "%ErrorsFile%" (
     )
 )
 exit /b 0
+
+:: :applyReconstruction - apply every entry of Metadata\ReconstructionParams.xml
+:: with -set, before the mesh is calculated.
+:: -calculateHighModel / -calculateNormalModel take NO params file, so the
+:: mvs* keys they run on were whatever the instance or the loaded project
+:: happened to hold - and one of them, mvsMaxVertexCountInPart, decides how
+:: many parts a by-parts export has (rs-reference 10). The file is the
+:: owner's export of the Reconstruction settings panel. UNTIL IT EXISTS
+:: this is a no-op that says so; it takes effect the day the file appears.
+:: Same loop and same rules as the alignment settings in AlignZone.bat: the
+:: KEY gates the line (token 1 holds an angle bracket cmd would redirect),
+:: the -set calls are instant and FIFO-ordered ahead of the queued
+:: calculate, an app* key is refused, and ZERO settings applied from a file
+:: that exists is a failure - the mesh would be built on instance defaults
+:: under a log that says otherwise.
+:applyReconstruction
+if not exist "%ReconstructionParams%" goto :noReconstructionParams
+echo Applying reconstruction settings from %ReconstructionParams%
+set /a applied_reconstruction=0
+for /f usebackq^ tokens^=2^,4^ delims^=^" %%A in ("%ReconstructionParams%") do (
+    if not "%%B" == "" (
+        echo %%A| %SystemRoot%\System32\findstr.exe /b /r "[a-zA-Z]" >nul
+        if not errorlevel 1 (
+            echo %%A| %SystemRoot%\System32\findstr.exe /b /c:"app" >nul
+            if not errorlevel 1 goto :reconstructionAppKey
+            %RealityScan% -delegateTo %RS_INSTANCE% -set "%%A=%%B"
+            set /a applied_reconstruction+=1
+        )
+    )
+)
+if %applied_reconstruction% EQU 0 goto :noReconstructionSettings
+echo Applied %applied_reconstruction% reconstruction setting(s)
+exit /b 0
+
+:noReconstructionParams
+echo No ReconstructionParams.xml in Metadata - reconstructing on the settings the instance holds
+exit /b 0
+
+:reconstructionAppKey
+echo ERROR: %ReconstructionParams% names an app-global (app*) setting.
+echo   Reconstruction settings only: app-global pins belong in
+echo   AppSettingsPins.xml, which startRealityScan.bat applies.
+exit /b 1
+
+:noReconstructionSettings
+echo ERROR: ZERO reconstruction settings were applied from %ReconstructionParams%.
+echo   The file exists but no "entry key=... value=..." pair could be parsed
+echo   from it. Re-export the Reconstruction settings panel, or remove the
+echo   file to reconstruct on the settings the instance holds.
+exit /b 1

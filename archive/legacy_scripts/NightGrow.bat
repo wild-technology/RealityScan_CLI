@@ -1,3 +1,19 @@
+:: ARCHIVED 2026-10-03 - owner answer 2026-10-03 ("If orphaned code or
+:: AI one-off run/patch, remove."). Written by an AI agent for ONE
+:: overnight campaign (ON2026 workbench seed growth, 2026-08-11/12,
+:: commits 0c99eef..3c26139); its only caller was
+:: testing/run_workbench_night.py, archived beside it in
+:: archive/campaign_drivers/. Nothing in main.py, the drivers, wildscan
+:: or the skills ever reached it. BROKEN since ef4a331 (2026-08-12):
+:: after :applyPins the dispatch routes only saveonly, census,
+:: censuslight and delete2nd (to :censuslight); seedpass, mergefinal,
+:: addorphans and deletesecond fall into an inline censuslight copy -
+:: no align, NIGHTGROW OK censuslight, exit 0, and the -exportXMP poses
+:: left beside the images (hard rule 0). The campaign itself retired
+:: CLI component deletion (FINDINGS [ON2026] 2026-08-12). The pins and
+:: :applyAlignKeys blocks are the 2026-10-02/03 ports, kept as they
+:: were. FINDINGS 2026-10-03 [HARNESS] (both NightGrow entries).
+:: Kept for reference only - do not run it, do not wire it back in.
 @echo off
 setlocal
 :: ATTACH-ONLY night-growth primitive set (owner directive 2026-08-11).
@@ -22,10 +38,10 @@ setlocal
 ::              registered images keep their existing source)
 ::   seedpass   %2 scene  %3 enable_imagelist  %4 alignparams_xml
 ::              disable ALL -> enable ONLY the list (small comps +
-::              orphans; largest stays disabled per owner) -> pinned
-::              sfm keys -> align -> save
+::              orphans; largest stays disabled per owner) -> every
+::              key of alignparams_xml (:applyAlignKeys) -> align -> save
 ::   mergefinal %2 scene  %3 alignparams_xml  %4 engine(merge|align)
-::              enable ALL -> pinned keys -> rigid -mergeComponents
+::              enable ALL -> every key of alignparams_xml -> rigid -mergeComponents
 ::              (free consolidation, cannot shrink) or -align rung ->
 ::              save
 ::
@@ -33,8 +49,15 @@ setlocal
 :: checkpoints (module_base/scene_checkpoint) and the never-shrink
 :: verdict from the census.
 
+:: Names this script to the preflight gate SetVariables.bat ends with, and
+:: carries the gate's verdict out (2 blocked, 3 RealityScan absent, 4 usage).
+:: attach: this script never boots an instance, so the gate must not judge
+:: a first launch, and must not measure the instance this checkout WOULD
+:: boot (RS_INSTANCE) in place of the one being driven (RS_TARGET).
+set "RS_WORKFLOW=%~nx0"
+set "RS_PREFLIGHT_MODE=attach"
 call "%~dp0SetVariables.bat"
-if errorlevel 1 exit /b 1
+if errorlevel 1 exit /b %errorlevel%
 
 :: Attach contract (run_attach_script): %1 = TARGET instance name -
 :: RS_INSTANCE keeps meaning "the instance this checkout boots", which
@@ -51,6 +74,11 @@ if not exist "%scene%" ( echo ERROR: scene not found: %scene% & exit /b 1 )
 :: Attach guard - the instance must already be up; we never boot it.
 %RealityScan% -getStatus %RS_TARGET%
 if errorlevel 1 ( echo ERROR: instance %RS_TARGET% is not running & exit /b 1 )
+
+:: App-global pins, now that the instance is known to answer and before
+:: the first operation that depends on them.
+echo Applying app pins to %RS_TARGET%
+call :applyPins || goto :pinsFailed
 
 if /I "%mode%" == "saveonly"   goto :saveonly
 if /I "%mode%" == "census"     goto :census
@@ -257,23 +285,92 @@ for /f "usebackq delims=" %%L in ("%~1") do (
 )
 exit /b 0
 
-:: applyAlignKeys <xml> - pin every sfm*/lis* key (never align on
-:: instance defaults; zero applied keys is a hard failure).
+:: applyAlignKeys <xml> - apply EVERY entry of the alignment params file
+:: the caller passes, with -set, before the -align / -mergeComponents
+:: that follows (-align takes NO parameters in RealityScan 2.x; the sets
+:: are instant and FIFO-ordered ahead of the queued command).
+::
+:: This is AlignZone.bat's settings loop, ported line for line (owner
+:: decision 2026-10-03, conservative accuracies: the accuracies an align
+:: runs with come from the params file, never from whatever the instance
+:: holds - and here the instance is the owner's GUI session, which holds
+:: whatever was last clicked). The sfm*/lis* filter this subroutine
+:: carried until then dropped the 7 keys RealityScan's settings exporter
+:: writes under obfuscated ids - s235l s236l s237l (camera prior X/Y/Z
+:: accuracy), s251l s252l s253l (control point X/Y/Z), s254l (defined
+:: distance), rs-reference 03 sec. 4.4 - 28 of the 35 settings applied
+:: (FINDINGS 2026-10-02 [PREFLIGHT], the defect FINDINGS [NA168]
+:: 2026-08-15 fixed in AlignZone.bat only).
+::
+:: AlignZone's exclusions, for AlignZone's reasons (its comment has the
+:: measurements): the KEY gates the line, never token 1 - the angle
+:: bracket in token 1 is a cmd redirection and echoing it lost all 35
+:: settings; a key starts with a letter, which rejects the brace-led
+:: GUID of the Configuration header; the value is not empty; an app* key
+:: is REFUSED - it would persist into the very GUI session this script
+:: attaches to - never skipped; ZERO applied settings is a hard failure.
+:: The only differences from AlignZone's loop: the instance is
+:: %RS_TARGET% (attach contract), and the refusals RETURN 1 from this
+:: subroutine instead of quitting the instance (this script never
+:: quits it); the caller's || goto :fail stops the mode before its
+:: -align. The file is the CALLER's (%1 of this subroutine), named
+:: AlignmentParams here so the loop reads exactly as AlignZone's does. A
+:: missing file is refused by name before the loop - the mergefinal mode
+:: has no check of its own, and for /f over a missing file only says
+:: so on stderr. testing\test_align_all_keys.py holds this loop to
+:: AlignZone's and runs it under cmd.
 :applyAlignKeys
-set /a applied_keys=0
-for /f usebackq^ tokens^=2^,4^ delims^=^" %%A in ("%~1") do (
-    echo %%A| %SystemRoot%\System32\findstr.exe /b /c:"sfm" /c:"lis" >nul
-    if not errorlevel 1 (
-        %RealityScan% -delegateTo %RS_TARGET% -set "%%A=%%B"
-        set /a applied_keys+=1
+set "AlignmentParams=%~1"
+if not exist "%AlignmentParams%" goto :noAlignParams
+set /a applied_settings=0
+for /f usebackq^ tokens^=2^,4^ delims^=^" %%A in ("%AlignmentParams%") do (
+    if not "%%B" == "" (
+        echo %%A| %SystemRoot%\System32\findstr.exe /b /r "[a-zA-Z]" >nul
+        if not errorlevel 1 (
+            echo %%A| %SystemRoot%\System32\findstr.exe /b /c:"app" >nul
+            if not errorlevel 1 (
+                echo ERROR: app-global key "%%A" found in the params file
+                goto :appGlobalKey
+            )
+            %RealityScan% -delegateTo %RS_TARGET% -set "%%A=%%B"
+            set /a applied_settings+=1
+        )
     )
 )
-if %applied_keys% EQU 0 ( echo ERROR: zero alignment keys applied & exit /b 1 )
-echo Applied %applied_keys% alignment key(s)
+if %applied_settings% EQU 0 goto :noSettings
+echo Applied %applied_settings% alignment setting(s) from %AlignmentParams%
 exit /b 0
+
+:: Reached only from inside :applyAlignKeys, so exit /b returns from
+:: that call with 1 and the caller stops the mode before its -align.
+:noAlignParams
+echo ERROR: align params not found: %AlignmentParams%
+exit /b 1
+
+:appGlobalKey
+echo ERROR: %AlignmentParams% names an app-global (app*) setting.
+echo   app* keys are application-wide: they persist into the user's own
+echo   RealityScan GUI session - the one %RS_TARGET% is - so they need
+echo   per-instance approval (docs/AGENT_OPERATIONS.md rule 9). Remove it
+echo   from the params file. No -set of this file was delegated after it.
+exit /b 1
+
+:noSettings
+echo ERROR: ZERO alignment settings were applied from %AlignmentParams%.
+echo   The file exists but no "entry key=... value=..." pair could be
+echo   parsed from it. The params file is authoritative for what it
+echo   names - applying none of it is not reproducible; see AlignZone.bat.
+exit /b 1
 
 :fail
 echo ERROR: NightGrow %mode% failed - see %ErrorsFile% and RealityScan.log
+exit /b 1
+
+:pinsFailed
+echo.
+echo ERROR: the app pins were not applied to %RS_TARGET% - no operation of
+echo        this workflow was delegated to it. The instance was left running
+echo        and its scene untouched.
 exit /b 1
 
 :: :run - delegate + double waitCompleted + errors-file check (AlignZone
@@ -296,3 +393,109 @@ if exist "%ErrorsFile%" (
     )
 )
 exit /b 0
+
+:: :applyPins - push the app-global pins into %RS_TARGET%, attach mode.
+::
+:: WHY: the settings every workflow depends on (autosave off, the process
+:: hook armed, ...) were pinned only on the boot line of
+:: startRealityScan.bat, which an attach script never runs: the instance
+:: kept whatever it was started with or a GUI session had changed since
+:: (rs-reference 03 sec. 1.6). The list is Metadata\AppSettingsPins.xml and
+:: is asked for through   rs_preflight --pins --mode attach   - one
+:: key=value per line, NEVER by parsing the xml here: whether pins reach an
+:: instance someone else started is a POLICY (RS_PREFLIGHT_REPAIR
+:: hybrid/refuse keep them off it), and a for /f over the file would apply
+:: them all whatever the policy said. So no pins with exit 0 is the policy
+:: speaking; a non-zero exit is an error. Each pin goes through this
+:: script's own :run, one per -delegateTo.
+:: Bypassed (RS_PREFLIGHT=off), it says so and skips: the instance keeps
+:: what it holds. No interpreter WITHOUT the bypass means the gate did not
+:: pass in this script (it leaves RS_PYTHON_CMD behind when it does): an
+:: error, not a skip.
+::
+:: THE ONE DELIVERY for this script. A Python launcher that starts it
+:: (RealityScanCLI.run_attach_script) does not send the pins as well: the
+:: attach_pins flag on this script's row of rs_preflight.WORKFLOWS tells
+:: it not to, because a pin sent twice hides a refusal - the launcher's
+:: copy is unverified, and an error it left standing is one this script's
+:: own :run can no longer tell from its own. Take this subroutine out and
+:: nothing pins the instance; testing\test_bat_preflight_gate.py holds
+:: the flag and the subroutine together.
+:applyPins
+if /I "%RS_PREFLIGHT%" == "off" goto :pinsBypassed
+if not defined RS_PYTHON_CMD goto :pinsNoInterpreter
+:: Through a file, not a for /f over the command: for /f loses the exit
+:: code, and its cmd /c strips the quotes of an interpreter path that
+:: contains parentheses ("Program Files (x86)"). The file sits in a
+:: directory THIS run created - mkdir fails on a name that is taken. Two
+:: scripts started in the same second draw the same %RANDOM%, and with a
+:: shared file one would read the other's list, or find it already deleted
+:: and take "no lines" for "no pins".
+set /a RS_PINS_TRIES=0
+:pinsTempDir
+set /a RS_PINS_TRIES+=1
+if %RS_PINS_TRIES% GTR 5 goto :pinsNoTemp
+set "RS_PINS_DIR=%TEMP%\rs_preflight_pins_%RANDOM%%RANDOM%"
+mkdir "%RS_PINS_DIR%" 2>nul
+if errorlevel 1 goto :pinsTempDir
+set "RS_PINS_FILE=%RS_PINS_DIR%\pins.txt"
+pushd "%RS_REPO_ROOT%"
+if errorlevel 1 goto :pinsNoRoot
+call %RS_PYTHON_CMD% -m modules.rs_preflight --pins --mode attach >"%RS_PINS_FILE%"
+set "RS_PINS_RC=%errorlevel%"
+popd
+if not "%RS_PINS_RC%" == "0" goto :pinsListFailed
+set /a RS_PINS_APPLIED=0
+for /f "usebackq delims=" %%P in ("%RS_PINS_FILE%") do (
+    echo   -set %%P
+    call :run -set "%%P" || goto :pinsSetFailed
+    set /a RS_PINS_APPLIED+=1
+)
+del "%RS_PINS_FILE%" >nul 2>&1
+rmdir "%RS_PINS_DIR%" >nul 2>&1
+if %RS_PINS_APPLIED% GTR 0 goto :pinsApplied
+echo App pins: none for an attached instance - RS_PREFLIGHT_REPAIR keeps them
+echo   off an instance that was already running. %RS_TARGET% keeps the app
+echo   settings it holds.
+exit /b 0
+
+:pinsApplied
+echo Applied %RS_PINS_APPLIED% app pin(s) to %RS_TARGET% [attach]
+exit /b 0
+
+:pinsBypassed
+echo App pins: SKIPPED - RS_PREFLIGHT=off. %RS_TARGET% keeps the app settings it holds.
+exit /b 0
+
+:pinsNoInterpreter
+echo ERROR: the app pins cannot be listed: no interpreter was resolved, so the
+echo   preflight gate did not pass in this script either (it leaves
+echo   RS_PYTHON_CMD behind when it does). %RS_TARGET% was not touched.
+exit /b 1
+
+:pinsNoRoot
+rmdir "%RS_PINS_DIR%" >nul 2>&1
+echo ERROR: the checkout root is not reachable, so rs_preflight --pins cannot
+echo   run: "%RS_REPO_ROOT%"
+exit /b 1
+
+:pinsNoTemp
+echo ERROR: no directory for the app pins list could be created under
+echo   "%TEMP%"
+echo   Check that TEMP names a directory this account can write to.
+exit /b 1
+
+:pinsListFailed
+del "%RS_PINS_FILE%" >nul 2>&1
+rmdir "%RS_PINS_DIR%" >nul 2>&1
+echo ERROR: the app pins could not be listed - rs_preflight --pins exited
+echo   %RS_PINS_RC%, and its message is above. 2 means
+echo   Metadata\AppSettingsPins.xml is missing or broken. To see it again:
+echo     cd /d "%RS_REPO_ROOT%"
+echo     %RS_PYTHON_CMD% -m modules.rs_preflight --pins --mode attach
+exit /b 1
+
+:pinsSetFailed
+del "%RS_PINS_FILE%" >nul 2>&1
+rmdir "%RS_PINS_DIR%" >nul 2>&1
+exit /b 1

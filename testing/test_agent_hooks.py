@@ -45,11 +45,33 @@ def bash(command):
     "& RealityCapture.exe -getStatus RS1",
     "cd RS_CLI/Scripts && MergeZoneComponents.bat x.complist",
     "GenerateModel.bat",
-    "cmd /c ProbeCalibGroups2.bat",
-    r"modules\realityscan_interface\RS_CLI\Scripts\ProbeFlightlog5.bat a b",
-    "AlignImagesFromFolder.bat D:/zone",
+    # The export-frame probe boots an instance and loads a project like
+    # any workflow; its driver is testing/probe_export_frames.py.
+    "ProbeExportFrames.bat D:/dive/P.rsproj D:/probe D:/probe/cases.txt",
+    "cmd /c probeexportframes.bat P.rsproj out cases.txt",
     # A script that does not exist yet must not slip past by being new.
     r"modules\realityscan_interface\RS_CLI\Scripts\BrandNewWorkflow.bat",
+    # NightGrow.bat was archived 2026-10-03 (broken mode dispatch); the
+    # guard keeps its name so the archived copy cannot be run from a shell
+    # either - outside RS_CLI/Scripts the catch-all would not see it.
+    r"cmd /c archive\legacy_scripts\NightGrow.bat RSGUI saveonly x.rsproj",
+    # The one-offs archived 2026-10-04 (owner answer 2026-10-04; FINDINGS
+    # 2026-10-04 [HARNESS]) keep their names in the guard for the same
+    # reason: one case per archived script, run from its archive path.
+    r"cmd /c archive\legacy_scripts\GuiWorkbench.bat x.complist P.rsproj",
+    r"archive\legacy_scripts\CalibCellAlign.bat D:/zone out log.txt",
+    "cmd /c archive/legacy_scripts/ProbeCalibGroups.bat D:/fix D:/out",
+    r"cmd /c archive\legacy_scripts\ProbeCalibGroups2.bat",
+    r"archive\legacy_scripts\ProbeCalibGroups3.bat D:/fix D:/out",
+    r"archive\legacy_scripts\ProbeCalibGroups4.bat D:/fix D:/out",
+    r"archive\legacy_scripts\ProbeExportSettings.bat D:/out/settings.xml",
+    r"archive\legacy_scripts\ProbeFlightlog5.bat a b",
+    r"call archive\legacy_scripts\ProbeFlightlog6.bat a b",
+    "archive/legacy_scripts/AlignImagesFromFolder.bat D:/zone",
+    r"cmd /c archive\legacy_scripts\ComputeModel.bat P.rsproj comp Model_A",
+    # The owner's untracked backup of the 2026-09-10 recipe, which sits
+    # beside the recipe it backs up, is not to be run from a shell either.
+    r"cmd /c RS_CLI\Scripts\GenerateModel.bat.before-7pass-adaptive",
 ])
 def test_direct_realityscan_launches_are_blocked(command):
     result = run_hook(LAUNCH_GUARD, bash(command))
@@ -62,10 +84,11 @@ def test_direct_realityscan_launches_are_blocked(command):
     "cat RS_CLI/Scripts/AlignZone.bat",
     "rg AlignZone.bat --files-with-matches",
     "py -3.13 merge_zones.py --components_root X",
+    "py -3.13 testing/probe_export_frames.py --project P.rsproj --out D:/p",
     "py -3.13 -m pytest testing -q",
     "git status --short",
-    "cat modules/realityscan_interface/RS_CLI/Scripts/ProbeFlightlog5.bat",
-    "grep -n delegateTo modules/realityscan_interface/RS_CLI/Scripts/NightGrow.bat",
+    "cat archive/legacy_scripts/ProbeFlightlog5.bat",
+    "grep -n delegateTo archive/legacy_scripts/NightGrow.bat",
     # A backslash-escaped pipe is regex alternation, not a shell pipe.
     r'grep -n "delegateTo\|waitCompleted" modules/realityscan_interface/RS_CLI/Scripts/AlignZone.bat',
 ])

@@ -1,4 +1,43 @@
 <Configuration>
+  <!-- UNREAL PROFILE: FBX, coordinate type 2 (Shifted project output), saved
+       BY PARTS. ExportDeliverables.bat exports each component's simplified
+       textured model with it. One FBX and one .rsInfo per part. Unreal
+       5.7.4 converts the axes on import (X north, Y east, Z up) but NOT
+       the units unless Convert Scene Unit is on: by default the metre FBX
+       comes in 100x small (FINDINGS 2026-10-02, Unreal import).
+
+       What the export-frame probe showed it writes (FINDINGS 2026-10-02):
+       Y-up, UnitScaleFactor 100 (one unit = 1 m), the model carrying
+       PreRotation -90 0 0. The type 2 offset is NOT inside the FBX, only in
+       its .rsInfo (<transformToModel> element, translation in the last
+       column, one per component), so an Unreal placement reads the sidecar.
+
+       Changed on 2026-10-02:
+         MvsExportcoordinatesystemtype 3 to 2: type 3 is legacy Same as XMP,
+           Earth-centred coordinates under a stale CRS label.
+         MvsMeshExportNormals true to false, and the layer keys named:
+           MvsMeshExportTexturing_Color8_0 on, _Normal_0 off, _Unwrap_0 off.
+           A key this file did not name kept whatever the instance held.
+           Normals off and a layer key off were seen to take effect on OBJ
+           only; no FBX has been exported with them, so the export oracle
+           warns rather than blocks if an FBX writes them anyway, until one
+           is seen (the first real ExportDeliverables run, or a probe
+           case). The unwrap layer off is the deviation from the owner's
+           GUI export the Nira profile carries; accepted at the
+           owner sign-off 2026-10-03 (FINDINGS 2026-10-03, owner decisions).
+       Kept: rotation 0 0 0, scale 1 1 1, move 0 0 0 and Custom (under type
+       2 a rotation permutes the offset and writes ~9.7 M vertices; rotation
+       0 rather than the owner's Unity, Unreal -90 -90 was accepted at the
+       same sign-off),
+       MvsMeshExportTileType 0 (UDIM off, accepted at the
+       owner sign-off 2026-10-03), png, materials on,
+       MvsMeshExportInfoFile true.
+       No MvsMeshExportNumberFormat: FBX is binary
+       (MvsMeshExportNumberFormatAllowed 0), and the number format key appears
+       only in OBJ presets; the dialog of one format never lends keys to
+       another (_gui_reference/manifest.xml). The owner's GUI export of the
+       FBX dialog (_gui_reference/export_FBX.xml) is still owed, so this
+       file's completeness is not yet checked. -->
   <entry key="ModelExportFormatVersion" value="13"/>
   <entry key="MvsMeshExportCamerasAsModelPart" value="false"/>
   <entry key="MvsMeshExportTexturingAllowed" value="-1"/>
@@ -6,13 +45,13 @@
   <entry key="MvsExportIsGeoreferenced" value="0x1"/>
   <entry key="MvsExportScaleZ" value="1.0"/>
   <entry key="MvsMeshExportTileType" value="0"/>
-  <entry key="MvsMeshExportNormals" value="true"/>
+  <entry key="MvsMeshExportNormals" value="false"/>
   <entry key="MvsExportScaleY" value="1.0"/>
   <entry key="MvsMeshExportTexAlpha" value="false"/>
   <entry key="MvsExportScaleX" value="1.0"/>
   <entry key="MvsMeshExportTexImgFormat_Color8_0" value="png"/>
   <entry key="MvsMeshExportMaterials" value="true"/>
-  <entry key="MvsExportcoordinatesystemtype" value="3"/>
+  <entry key="MvsExportcoordinatesystemtype" value="2"/>
   <entry key="MvsMeshExportTexPixFormat_Color8_0" value="24bppBGR"/>
   <entry key="MvsMeshExportNormalsAllowed" value="-1"/>
   <entry key="MvsMeshExportNumberFormatAllowed" value="0"/>
@@ -40,4 +79,7 @@
   <entry key="MvsMeshExportTexOneFile" value="0"/>
   <entry key="MvsMeshExportEmbeddTxrsAllowed" value="-1"/>
   <entry key="MvsMeshExportTexturing" value="-1"/>
+  <entry key="MvsMeshExportTexturing_Color8_0" value="true"/>
+  <entry key="MvsMeshExportTexturing_Normal_0" value="false"/>
+  <entry key="MvsMeshExportTexturing_Unwrap_0" value="false"/>
 </Configuration>

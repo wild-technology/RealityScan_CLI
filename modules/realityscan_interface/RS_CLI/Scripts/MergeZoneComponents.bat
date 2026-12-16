@@ -48,8 +48,11 @@ setlocal enabledelayedexpansion
 ::   transformation, which is what georeferences the merged component.
 
 echo Reading default variables
+:: Names this script to the preflight gate SetVariables.bat ends with, and
+:: carries the gate's verdict out (2 blocked, 3 RealityScan absent, 4 usage).
+set "RS_WORKFLOW=%~nx0"
 call "%~dp0SetVariables.bat"
-if errorlevel 1 exit /b 1
+if errorlevel 1 exit /b %errorlevel%
 
 set "ResultsLog=%ErrorPath%\results_%RS_INSTANCE%.log"
 set "ErrorsFile=%ErrorPath%\errors_%RS_INSTANCE%.txt"
@@ -107,7 +110,7 @@ exit /b 1
 :args_ok
 
 echo Starting RealityScan
-call "%~dp0startRealityScan.bat"
+call "%~dp0startRealityScan.bat" gated
 if errorlevel 1 exit /b 1
 
 echo Creating new scene
@@ -353,7 +356,7 @@ if exist "%ErrorsFile%" (
 exit /b 0
 
 :: :run - delegate one operation, double-wait, abort on reported error
-:: (see AlignImagesFromFolder.bat for the rationale).
+:: (see AlignZone.bat for the rationale).
 :run
 %RealityScan% -delegateTo %RS_INSTANCE% %*
 if errorlevel 1 (

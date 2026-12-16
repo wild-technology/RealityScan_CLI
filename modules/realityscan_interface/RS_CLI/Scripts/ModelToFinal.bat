@@ -4,7 +4,7 @@ setlocal EnableDelayedExpansion
 ::   [color correction] -> [cull] -> texture -> [simplify] -> unwrap ->
 ::   reproject -> export -> save
 ::
-:: This is the back half of AlignImagesFromFolder.bat, split out so it can
+:: This is the back half of the align-and-model chain, split out so it can
 :: run against a scene whose mesh already exists (e.g. a Normal Detail
 :: reconstruction computed interactively in the GUI). It NEVER calculates a
 :: mesh and NEVER creates a new scene.
@@ -25,6 +25,23 @@ setlocal EnableDelayedExpansion
 ::   %8 correct colors       true/false (default false)
 ::   %9 source model name    model to start from; omit to use the model that
 ::                           is already selected in the scene
+::   RS_PROJECT_CRS          (environment; finish_model.py --crs sets it)
+::                           authority:id pinned as the project AND output
+::                           coordinate system before the export, so the
+::                           .rsInfo names the dive's CRS
+::
+:: FRAME: LOCAL. Every export preset this script picks is coordinate type 0,
+:: RealityScan's local scene frame (testing\test_export_wiring.py holds them
+:: to it): what it writes is for engines and inspection and is NEVER
+:: publishable - NA167 H2075 shipped 61 such exports as deliverables
+:: (2026-10-01). After the export and the save, modules\export_oracle.py
+:: verifies the export folder against the preset as a local export, and
+:: the result says FRAME: LOCAL. A BLOCK exits 6 (the scene is saved and
+:: the files are left for inspection). With no interpreter (RS_PREFLIGHT=off
+:: looks for none) the run says EXPORT NOT VERIFIED and still exits 0: a
+:: local export is refused by every publisher on its own, and
+:: finish_model.py verifies it again. The oracle reads the WHOLE export
+:: folder against this one preset, so give each run a folder of its own.
 ::
 :: SAFETY: this script attaches to a RUNNING instance. It deliberately does
 :: NOT call startRealityScan.bat, because that script issues
@@ -39,8 +56,15 @@ set "RS_INSTANCE_FROM_CALLER="
 if defined RS_INSTANCE set "RS_INSTANCE_FROM_CALLER=1"
 
 echo Reading default variables
+:: Names this script to the preflight gate SetVariables.bat ends with, and
+:: carries the gate's verdict out (2 blocked, 3 RealityScan absent, 4 usage).
+:: attach: this script never boots an instance, so the gate must not judge
+:: a first launch, and must not measure the instance this checkout WOULD
+:: boot (RS_INSTANCE) in place of the one being driven (RS_TARGET).
+set "RS_WORKFLOW=%~nx0"
+set "RS_PREFLIGHT_MODE=attach"
 call "%~dp0SetVariables.bat"
-if errorlevel 1 exit /b 1
+if errorlevel 1 exit /b %errorlevel%
 set "MetadataDir=%Metadata%"
 
 :: ---------------------------------------------------------------- args
@@ -57,6 +81,10 @@ if "%~6" == "" ( set "export_format=obj" ) else ( set "export_format=%~6" )
 if "%~7" == "" ( set "cull_polygons=false" ) else ( set "cull_polygons=%~7" )
 if "%~8" == "" ( set "correct_colors=false" ) else ( set "correct_colors=%~8" )
 set "source_model=%~9"
+:: One token or nothing: a CRS of blanks would be pinned as one.
+set "RS_EXPORT_CRS="
+if defined RS_PROJECT_CRS for /f "tokens=1" %%C in ("%RS_PROJECT_CRS%") do set "RS_EXPORT_CRS=%%C"
+set "RS_PROJECT_CRS=%RS_EXPORT_CRS%"
 
 :: Resolve the texture preset to one of the repo's parameter XMLs.
 set "TexParams="
@@ -127,6 +155,9 @@ echo Simplify        : %simplify_model%
 echo Unwrap (final)  : %UnwrapSimplified%
 echo Export          : %export_format%  -^> %export_dir%
 echo Final name      : %final_name%
+echo Frame           : LOCAL, coordinate type 0 - not publishable
+if defined RS_PROJECT_CRS echo Coordinate sys. : %RS_PROJECT_CRS% - pinned before the export
+if not defined RS_PROJECT_CRS echo Coordinate sys. : not pinned - the .rsInfo names whatever the project holds
 echo.
 
 :: ------------------------------------------------------- attach safely
@@ -139,6 +170,11 @@ echo Waiting for any in-flight operation on %RS_TARGET% to finish...
 %RealityScan% -waitCompleted %RS_TARGET%
 ping -n 2 127.0.0.1 >nul
 %RealityScan% -waitCompleted %RS_TARGET%
+
+:: App-global pins, now that the instance is known to answer and is idle,
+:: and before the first operation that depends on them.
+echo Applying app pins to %RS_TARGET%
+call :applyPins || goto :pinsFailed
 
 :: ------------------------------------------------------------ workflow
 if not "%source_model%" == "" (
@@ -215,6 +251,15 @@ call :run -renameSelectedModel "SimplifiedTextured" || goto :fail
 set "final_source=SimplifiedTextured"
 
 :exportStage
+:: The CRS, when given, before the final select: the .rsInfo names the
+:: project's coordinate system, and a project carries a LIST of them across
+:: cruises (NA165 H2060 exported under a leftover 55N for a 2S dive).
+if /i "%export_format%" == "none" goto :exportSelect
+if not defined RS_PROJECT_CRS goto :exportSelect
+echo Pinning project and output coordinate system to %RS_PROJECT_CRS%
+call :run -setProjectCoordinateSystem %RS_PROJECT_CRS% || goto :fail
+call :run -setOutputCoordinateSystem %RS_PROJECT_CRS% || goto :fail
+:exportSelect
 echo Selecting final model "%final_source%"
 call :run -selectModel "%final_source%" || goto :fail
 call :run -renameSelectedModel "%final_name%" || goto :fail
@@ -239,7 +284,27 @@ if defined RS_SAVE_PATH (
     echo Saving project to its original location
     call :run -save || goto :fail
 )
+if /i "%export_format%" == "none" goto :completed
 
+:: VERIFICATION, after the save (hours of texturing are kept whatever the
+:: verdict) and before success is reported. The interpreter is the one the
+:: preflight gate ran on, by SetVariables.bat's contract: pushd the
+:: checkout root, call, errorlevel into a variable before popd.
+if not defined RS_PYTHON_CMD goto :exportNotVerified
+set "RS_ORACLE_CRS="
+if defined RS_PROJECT_CRS set "RS_ORACLE_CRS=--crs %RS_PROJECT_CRS%"
+echo Verifying the export in %export_dir%
+pushd "%RS_REPO_ROOT%"
+if errorlevel 1 goto :verifyNoRoot
+call %RS_PYTHON_CMD% -m modules.export_oracle "%export_dir%" --preset "%ExportParams%" --allow-local %RS_ORACLE_CRS%
+set "RS_ORACLE_RC=%errorlevel%"
+popd
+if not "%RS_ORACLE_RC%" == "0" goto :exportBlocked
+echo FRAME: LOCAL - %final_name%.%ExportExt% verified as a local export (coordinate
+echo   type 0, RealityScan's local scene frame). It is NOT publishable to
+echo   Cesium or Nira; ExportDeliverables.bat makes the deliverables.
+
+:completed
 echo.
 echo ModelToFinal completed successfully.
 exit /b 0
@@ -249,6 +314,13 @@ echo.
 echo ERROR: ModelToFinal failed - see the RealityScan log at
 echo        %%LOCALAPPDATA%%\Temp\RealityScan.log
 echo        The instance was left running and the scene untouched by teardown.
+exit /b 1
+
+:pinsFailed
+echo.
+echo ERROR: the app pins were not applied to %RS_TARGET% - no operation of
+echo        this workflow was delegated to it. The instance was left running
+echo        and its scene untouched.
 exit /b 1
 
 :badPreset
@@ -277,6 +349,42 @@ echo        This workflow attaches to a running instance whose mesh is already
 echo        computed; it does not start one and never resets a scene. Boot an
 echo        instance and load the project first, or pass the right instance name.
 exit /b 1
+
+:exportBlocked
+echo.
+echo ======================================================================
+echo EXPORT BLOCKED: the export oracle exited %RS_ORACLE_RC% for %export_dir%.
+echo   Its reasons are the [BLOCK] lines above, each with what to do next.
+echo   The project was saved and the files are left for inspection; the
+echo   export is NOT a usable model. The oracle reads the whole folder against
+echo   this run's preset: an earlier export of another name or format in the
+echo   same folder is judged too, so give each run a folder of its own. To
+echo   verify again from the checkout root:
+echo     cd /d "%RS_REPO_ROOT%"
+echo     %RS_PYTHON_CMD% -m modules.export_oracle "%export_dir%" --preset "%ExportParams%" --allow-local %RS_ORACLE_CRS%
+echo ======================================================================
+exit /b 6
+
+:verifyNoRoot
+echo ERROR: the checkout root is not reachable, so the export oracle cannot
+echo   run: "%RS_REPO_ROOT%". The project was saved; the export is NOT
+echo   verified.
+exit /b 6
+
+:exportNotVerified
+echo.
+echo ======================================================================
+echo EXPORT NOT VERIFIED: the export oracle (modules\export_oracle.py) did
+echo   not run, because no Python interpreter was resolved.
+if /I "%RS_PREFLIGHT%" == "off" echo   RS_PREFLIGHT=off looks for none: the preflight gate was bypassed.
+echo   Verify the export before it is used, from the checkout root:
+echo     cd /d "%RS_REPO_ROOT%"
+echo     python -m modules.export_oracle "%export_dir%" --preset "%ExportParams%" --allow-local
+echo FRAME: LOCAL - exit 0: this script's presets are all coordinate type 0,
+echo   which every publisher refuses on its own; nothing unverified here can
+echo   leave as a deliverable.
+echo ======================================================================
+goto :completed
 
 :: ------------------------------------------------------------------
 :: :run <command...> - delegate one operation to %RS_TARGET%, wait for it
@@ -393,3 +501,109 @@ if not errorlevel 1 (
     for /f "tokens=1 delims= " %%E in ("!RS_TMP!") do set "RS_LASTERR=%%E"
 )
 exit /b 0
+
+:: :applyPins - push the app-global pins into %RS_TARGET%, attach mode.
+::
+:: WHY: the settings every workflow depends on (autosave off, the process
+:: hook armed, ...) were pinned only on the boot line of
+:: startRealityScan.bat, which an attach script never runs: the instance
+:: kept whatever it was started with or a GUI session had changed since
+:: (rs-reference 03 sec. 1.6). The list is Metadata\AppSettingsPins.xml and
+:: is asked for through   rs_preflight --pins --mode attach   - one
+:: key=value per line, NEVER by parsing the xml here: whether pins reach an
+:: instance someone else started is a POLICY (RS_PREFLIGHT_REPAIR
+:: hybrid/refuse keep them off it), and a for /f over the file would apply
+:: them all whatever the policy said. So no pins with exit 0 is the policy
+:: speaking; a non-zero exit is an error. Each pin goes through this
+:: script's own :run, one per -delegateTo.
+:: Bypassed (RS_PREFLIGHT=off), it says so and skips: the instance keeps
+:: what it holds. No interpreter WITHOUT the bypass means the gate did not
+:: pass in this script (it leaves RS_PYTHON_CMD behind when it does): an
+:: error, not a skip.
+::
+:: THE ONE DELIVERY for this script. A Python launcher that starts it
+:: (RealityScanCLI.run_attach_script) does not send the pins as well: the
+:: attach_pins flag on this script's row of rs_preflight.WORKFLOWS tells
+:: it not to, because a pin sent twice hides a refusal - the launcher's
+:: copy is unverified, and an error it left standing is one this script's
+:: own :run can no longer tell from its own. Take this subroutine out and
+:: nothing pins the instance; testing\test_bat_preflight_gate.py holds
+:: the flag and the subroutine together.
+:applyPins
+if /I "%RS_PREFLIGHT%" == "off" goto :pinsBypassed
+if not defined RS_PYTHON_CMD goto :pinsNoInterpreter
+:: Through a file, not a for /f over the command: for /f loses the exit
+:: code, and its cmd /c strips the quotes of an interpreter path that
+:: contains parentheses ("Program Files (x86)"). The file sits in a
+:: directory THIS run created - mkdir fails on a name that is taken. Two
+:: scripts started in the same second draw the same %RANDOM%, and with a
+:: shared file one would read the other's list, or find it already deleted
+:: and take "no lines" for "no pins".
+set /a RS_PINS_TRIES=0
+:pinsTempDir
+set /a RS_PINS_TRIES+=1
+if %RS_PINS_TRIES% GTR 5 goto :pinsNoTemp
+set "RS_PINS_DIR=%TEMP%\rs_preflight_pins_%RANDOM%%RANDOM%"
+mkdir "%RS_PINS_DIR%" 2>nul
+if errorlevel 1 goto :pinsTempDir
+set "RS_PINS_FILE=%RS_PINS_DIR%\pins.txt"
+pushd "%RS_REPO_ROOT%"
+if errorlevel 1 goto :pinsNoRoot
+call %RS_PYTHON_CMD% -m modules.rs_preflight --pins --mode attach >"%RS_PINS_FILE%"
+set "RS_PINS_RC=%errorlevel%"
+popd
+if not "%RS_PINS_RC%" == "0" goto :pinsListFailed
+set /a RS_PINS_APPLIED=0
+for /f "usebackq delims=" %%P in ("%RS_PINS_FILE%") do (
+    echo   -set %%P
+    call :run -set "%%P" || goto :pinsSetFailed
+    set /a RS_PINS_APPLIED+=1
+)
+del "%RS_PINS_FILE%" >nul 2>&1
+rmdir "%RS_PINS_DIR%" >nul 2>&1
+if %RS_PINS_APPLIED% GTR 0 goto :pinsApplied
+echo App pins: none for an attached instance - RS_PREFLIGHT_REPAIR keeps them
+echo   off an instance that was already running. %RS_TARGET% keeps the app
+echo   settings it holds.
+exit /b 0
+
+:pinsApplied
+echo Applied %RS_PINS_APPLIED% app pin(s) to %RS_TARGET% [attach]
+exit /b 0
+
+:pinsBypassed
+echo App pins: SKIPPED - RS_PREFLIGHT=off. %RS_TARGET% keeps the app settings it holds.
+exit /b 0
+
+:pinsNoInterpreter
+echo ERROR: the app pins cannot be listed: no interpreter was resolved, so the
+echo   preflight gate did not pass in this script either (it leaves
+echo   RS_PYTHON_CMD behind when it does). %RS_TARGET% was not touched.
+exit /b 1
+
+:pinsNoRoot
+rmdir "%RS_PINS_DIR%" >nul 2>&1
+echo ERROR: the checkout root is not reachable, so rs_preflight --pins cannot
+echo   run: "%RS_REPO_ROOT%"
+exit /b 1
+
+:pinsNoTemp
+echo ERROR: no directory for the app pins list could be created under
+echo   "%TEMP%"
+echo   Check that TEMP names a directory this account can write to.
+exit /b 1
+
+:pinsListFailed
+del "%RS_PINS_FILE%" >nul 2>&1
+rmdir "%RS_PINS_DIR%" >nul 2>&1
+echo ERROR: the app pins could not be listed - rs_preflight --pins exited
+echo   %RS_PINS_RC%, and its message is above. 2 means
+echo   Metadata\AppSettingsPins.xml is missing or broken. To see it again:
+echo     cd /d "%RS_REPO_ROOT%"
+echo     %RS_PYTHON_CMD% -m modules.rs_preflight --pins --mode attach
+exit /b 1
+
+:pinsSetFailed
+del "%RS_PINS_FILE%" >nul 2>&1
+rmdir "%RS_PINS_DIR%" >nul 2>&1
+exit /b 1

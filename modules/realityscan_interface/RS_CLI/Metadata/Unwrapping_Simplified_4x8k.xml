@@ -1,4 +1,18 @@
 <Configuration id="{54A4029C-DE57-43F6-8F81-75C62E159021}">
+  <!-- SIMPLIFIED UNWRAP, MaxTexturesCount, at most four 8K pages: the
+       fallback GenerateModel.bat unwraps with when AdaptiveTexelSize rejects
+       a mesh (0x83000003 on NA167 077 and NA165 c5), and ModelToFinal.bat's
+       4x8k unwrap.
+
+       Changed on 2026-10-02 (plan sec. 3): unwrapLargeTriangleRemovalThr
+       10 to 400, matching the adaptive unwrap - 10 strips triangles the
+       adaptive profile keeps - and chartDefragment true, as the adaptive
+       unwrap has it. Nira says 250; the owner kept 400 and declined 250
+       at the owner sign-off 2026-10-03 (FINDINGS 2026-10-03). This is
+       the unwrap of every deliverable whose mesh AdaptiveTexelSize rejects.
+       The owner's GUI export of the Unwrap panel in
+       MaxTexturesCount style (_gui_reference/unwrap_MaxTexturesCount.xml)
+       is still owed, so this file's completeness is not yet checked. -->
   <entry key="unwrapButtonDisabled" value="0"/>
   <entry key="unwrapGutter" value="2"/>
   <entry key="unwrapMinTexResolution" value="512"/>
@@ -6,6 +20,7 @@
   <entry key="unwrapMaximalTexCount" value="4"/>
   <entry key="unwrapFillTextures" value="0x0"/>
   <entry key="unwrapMaxTexResolution" value="8192"/>
-  <entry key="unwrapLargeTriangleRemovalThr" value="10"/>
+  <entry key="unwrapLargeTriangleRemovalThr" value="400"/>
   <entry key="unwrapMethod" value="Geometric"/>
+  <entry key="chartDefragment" value="true"/>
 </Configuration>

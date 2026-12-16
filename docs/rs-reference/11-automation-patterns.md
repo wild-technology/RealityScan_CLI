@@ -148,6 +148,36 @@ Every element, and why:
 | `appAutoClearCache` **untouched** | Retention is owner policy, not a per-run decision [VERIFIED-as-decision: startRealityScan.bat]. Values are a retention age in days; `999999` = never clear, `0` = clear all, default **`7` (items older than one week)** [OFFICIAL: tutorials/setkeyvaluetable] |
 | `appQuitOnReset` **not used at boot** | Some settings need an application restart; `-set "appQuitOnReset=true"` suppresses the restart dialog **and quits the app** after the setting changes [OFFICIAL: tutorials/commandline_5]. Cache location is one such setting, which is why this pipeline sets it **at boot** in the same command line instead of on a live instance [INFERRED from the Help's own cache-change example, which uses three sequential process launches; not measured here] |
 
+**What changed on 2026-10-02 - the gate before, the pins after** [VERIFIED-by-inspection:
+`startRealityScan.bat`, `SetVariables.bat`, `realityscan_cli.py` module docstring]:
+
+- **A preflight gate runs before every execution.** `RealityScanCLI.run_batch_script` and
+  `run_attach_script` call `modules.rs_preflight.gate()` before they take the lock, clear a
+  marker or touch an instance; a BLOCK raises `PreflightError` out of the launch method and
+  nothing starts (it is never caught and continued past). The child `.bat` runs with a
+  token-backed handshake (`RS_PREFLIGHT_DONE=<workflow>:<pid>:<nonce>`) on ITS environment
+  only, so the same gate at the end of `SetVariables.bat` does not repeat the checks; a
+  hand-run `.bat` runs that gate itself. `main.py` calls every enabled module's `preflight()`
+  before the run loop, the drivers gate right after argument parsing, and `wildscan` shows the
+  union of the enabled stages' findings before it starts (`python -m wildscan.plan --validate`
+  fails on a preflight BLOCK). Exit codes everywhere: `0` ok, `2` blocked, `3` RealityScan
+  absent, `4` asked wrongly; a `.bat` adds `1` (no exe) and `5` (the gate could not run).
+- **The gate verifies, and under the default policy repairs**: the install and build, that
+  RealityScan has been started once, the install's `flightlogs.xml` / `calibration.xml`
+  formats, every params file the workflow reads (exists, parses, no BOM, no duplicate key,
+  names every key of its dialog, the manifest's values and export frame), and the app pins
+  against the registry. `RS_PREFLIGHT_REPAIR=auto|hybrid|refuse` sets the policy;
+  `RS_PREFLIGHT=off` is the only bypass, and it is printed. Read-only look:
+  `python -m modules.rs_preflight --check [--workflow <script>] [--json]`; repair:
+  `--fix` (`09-xml-parameter-files.md` sec. 4.4, 3.7; `03-settings-keys.md` sec. 1.6, 10.1).
+- **The reuse branch shown above is no longer a bare `goto :eof`.** `startRealityScan.bat`
+  must be called `gated` after `SetVariables.bat` (it refuses unless that script's gate
+  exited 0 in the same run, or was bypassed); it reuses only on a reuse verdict; and after a
+  boot **or** a reuse it runs `:applyPins`, one verified `-set` per entry of
+  `Metadata\AppSettingsPins.xml` - the four boot-line app keys plus `appIncSubdirs=true`,
+  pushed into a reused instance only under `auto`. A boot whose pins fail quits the instance
+  it booted; a reuse whose pins fail leaves the instance running, as found.
+
 ### 1.4 Verified shutdown, before anything else starts
 
 Every workflow ends `%RealityScan% -delegateTo %RS_INSTANCE% -quit` — including the
@@ -199,7 +229,9 @@ Reproduced **byte-for-byte identically** in all twelve workflow scripts: `AlignZ
 `AlignImageList.bat`, `SequentialAlignGrow.bat`, `SaveProjectCopy.bat`,
 `ProbeLockAlign.bat`, `ProbeSubsetAlign.bat`, `ProbeSubsetAlign2.bat`, and the deprecated
 `AlignImagesFromFolder.bat` (kept only for `testing/run_zone9_tests.py`)
-[VERIFIED-by-inspection: RS_CLI/Scripts/*.bat, 2026-08-04]. Only the leading comment
+[VERIFIED-by-inspection: RS_CLI/Scripts/*.bat, 2026-08-04]. (Six of the twelve are archived
+in `archive/legacy_scripts/` since: `AlignImageList`, `SequentialAlignGrow` and the three
+probes on 2026-08-07, `AlignImagesFromFolder` with its zone_9 harness on 2026-10-04.) Only the leading comment
 differs between files. Copying it into a new workflow is the sanctioned way to add one —
 there is deliberately no shared include, because a `call`ed child `.bat` would add a
 process per operation:
@@ -273,6 +305,16 @@ next `:run` sees a clean marker and the evidence survives.
 | `:run_peelrename` | `MergeZoneComponents.bat` | `2147942487` (`0x80070057`, `E_INVALIDARG`) | `-renameSelectedComponent` on an emptied scene — the **peel-exhaustion signal**, because there is no CLI query for "how many components remain" [VERIFIED: FINDINGS 2026-07-24] [UNDOCUMENTED] | `exit /b 2` = loop terminal; marker → `expected_peelend_<inst>.txt` |
 | `:try_filter` / `:try_remove` | `GenerateModel.bat` | `2147942487`, `2181038335` | empty triangle selection — a clean mesh with no marginal/large triangles must not abort the recipe | sets `step_skipped=1`, continues; marker → `expected_select_<inst>.txt` |
 | `:try_delete_model` | `GenerateModel.bat`, `ExportDeliverables.bat` | any (tolerant delete of an absent intermediate) | missing intermediates from skipped filter steps | continue; marker → `expected_select_<inst>_<name>.txt` / `expected_delete_<inst>_<name>.txt` |
+
+**A retry that is not one of these is not tolerant.** `GenerateModel.bat` `[8/8]` (owner
+recipe, 2026-09-21) retries a rejected `AdaptiveTexelSize` unwrap with
+`Unwrapping_Simplified_4x8k.xml` as `call :run -unwrap A || ( call :run -unwrap B || goto
+:fail )`. Nothing moves the errors marker in between, and `ErrorWriter.bat` only appends to
+it, so the first rejection fails the fallback's own `:run` whatever the fallback does: the
+component ends in `:fail` as if there were no fallback. Moving the marker aside first, as the
+rows above do, is the recorded fix - not applied, the recipe is the owner's [OPEN]
+[VERIFIED-by-inspection: FINDINGS 2026-10-02 [PREFLIGHT] "GenerateModel.bat's unwrap
+fallback cannot succeed: the errors file is sticky"; `12-...` `F-96`].
 
 Two rules learned the hard way here:
 
@@ -740,6 +782,30 @@ must be escaped when written inline. Policy: **never align on instance defaults*
 instance carries whatever the last GUI or CLI session set
 [VERIFIED-as-policy: FINDINGS 2026-07-21/23].
 
+**`AlignZone.bat`'s loop has applied EVERY key since 2026-08-15** (the owner's contract: the
+file is authoritative for every setting it names): any token-2 key that starts with a letter
+and has a non-empty token 4, an `app*` key stopping the workflow, a count of zero stopping
+it too. The same loop shape applies `Metadata\ReconstructionParams.xml` before
+`-calculateHighModel` (`:applyReconstruction`). The `sfm`/`lis` filter above survived in
+`GrowZone.bat`, `CalibCellAlign.bat` and `AlignImagesFromFolder.bat` until 2026-10-03, when
+they took AlignZone's loop line for line (FINDINGS 2026-10-03, align keys); it now lives
+only in archived scripts (`archive/legacy_scripts/`), and `NightGrow.bat`, which carried
+it too, is archived as well (FINDINGS 2026-10-03 [HARNESS]), as are, since 2026-10-04,
+`CalibCellAlign.bat` and `AlignImagesFromFolder.bat` (FINDINGS 2026-10-04 [HARNESS]).
+Because the loop is a SECOND reader of the file, cruder than any XML parser, the preflight
+gate emulates it (`rs_preflight.cmd_set_list`) and BLOCKs (`params-cmd-unreadable`) only
+when the loop would issue different `-set` commands from the entries the file names: an
+`<entry>` over two lines, `value` before `key`, the `<value>` child form, an empty value,
+**quoted words in a comment** (`<!-- was "sfmOld" before "Division" -->` issues
+`-set "sfmOld=Division"`; under the `sfm`/`lis` filter one quoted `sfm*` word is enough). A
+lone double quote that makes the loop issue nothing passes the gate; the blanket rule - no
+double quote in any `Metadata` comment - is `testing/test_export_presets.py`
+(`test_every_preset_keeps_the_shape_both_readers_need`), not the gate. And a file the loop
+reads must never hold `--` in a comment either - the XML reader then refuses it
+(`09-xml-parameter-files.md` sec. 1.1, 2.1) [VERIFIED-by-inspection: `AlignZone.bat`;
+`modules/rs_preflight.py` `CMD_SET_LISTS`, `cmd_set_list`, `_cmd_loop_problem`; FINDINGS
+2026-10-02 [PREFLIGHT] "`AlignmentParams.xml` has two readers"].
+
 ### 5.6 What does not fit in `%1..%9` goes in the environment
 
 `MergeZoneComponents.bat` exhausts its nine positional slots on
@@ -777,8 +843,10 @@ Variables are **popped**, not left stale, when the feature is off — a leftover
 Not in the table and deliberately so: `AlignImagesFromFolder.bat` (`%1` input dir, `%2`
 component output dir, `%3` flight log, `%4` flight-log params, `%5` generate model, `%6`
 cull polygons, `%7` scene name, `%8` texture model, `%9` simplify model) is **DEPRECATED**
-— it is the pre-consolidation workflow, exhausts all nine slots on booleans, and survives
-only because `testing/run_zone9_tests.py` still calls it. Do not build on it; `AlignZone.bat`
+— it is the pre-consolidation workflow, exhausts all nine slots on booleans, and survived
+only because `testing/run_zone9_tests.py` still called it; both were archived on 2026-10-04
+(`archive/legacy_scripts/`, `archive/campaign_drivers/`; FINDINGS 2026-10-04 [HARNESS]).
+Do not build on it; `AlignZone.bat`
 plus `GenerateModel.bat` is the supported split [VERIFIED: FINDINGS 2026-07-28 deprecation
 sweep; CONTRIBUTING.md architecture section].
 
@@ -1102,7 +1170,7 @@ Why exit status cannot substitute:
 ### 8.4 The identity harvest — the only way to get per-component membership
 
 Component `.rsalign` files are opaque `TBSM` binary; there is no readable camera list
-[VERIFIED: NA167_SESSION_NOTES §1]. Membership must be *derived*, and the derivation rests
+[VERIFIED: NA167_SESSION_NOTES §1]. **CORRECTED 2026-10-03:** the image list is readable from the file - UTF-16LE paths in a `TBRE` block whose offset is the u64 at 0x100 (`08-components-and-merge.md` sec. 3.1; VERIFIED on the 61 NA167 files, UNDOCUMENTED layout). Membership must be *derived*, and the derivation rests
 on one naming fact:
 
 > **The command determines the sidecar naming, not the scene.** `-exportXMP` writes
@@ -1694,9 +1762,15 @@ owner-specified eight-step recipe, with the literal model names:
 | [3/8] | `-selectLargeTrianglesRel 30` + `-removeSelectedTriangles` | `<tag>_Cleanup2` |
 | [4/8] | `-selectLargestModelComponent` + `-invertTrianglesSelection` + `-removeSelectedTriangles` | `<tag>_Cleanup3` |
 | [5/8] | `-closeHoles` → `-cleanModel` | `<tag>_Manifold` |
-| [6/8] | `-simplify SimplifyNoise_Params.xml` → `<tag>_HighPoly` → `-calculateTexture Texturing_MaxTextureCount4_16k.xml` | `<tag>_HighPoly_Textured` |
-| [7/8] | 4 × (`-simplify SimplifySmooth_80per_Params.xml` + `-cleanModel`) | `<tag>_Simplified` |
-| [8/8] | `-unwrap Unwrapping_Simplified_4x16k.xml` → `-reprojectTexture <tag>_HighPoly_Textured <tag>_Simplified ReprojectionParams.xml` → rename | `<tag>_Simplified_Textured` |
+| [6/8] | `-simplify SimplifyNoise_Params.xml` -> `<tag>_HighPoly` -> `-calculateTexture Texturing_AdaptiveTexel_8k.xml` | `<tag>_HighPoly_Textured` |
+| [7/8] | 7 x (`-simplify SimplifySmooth_80per_Params.xml` + largest-component filter + `-cleanModel`), then `-closeHoles 10000` + `-cleanModel` | `<tag>_Simplified` |
+| [8/8] | `-unwrap Unwrapping_Simplified_AdaptiveTexel_16k.xml` (rejected -> `-unwrap Unwrapping_Simplified_4x8k.xml`, which as written cannot succeed - sec. 2.3) -> `-reprojectTexture <tag>_HighPoly_Textured <tag>_Simplified ReprojectionParams.xml` -> rename | `<tag>_Simplified_Textured` |
+
+*(Presets and pass count as of 2026-10-02, owner decisions 2026-09-14 / 2026-09-21 /
+2026-10-02 [VERIFIED-by-inspection: `GenerateModel.bat`]. The table read `4_16k` / `4x16k`
+and four passes until then; the 16k pair was the recipe only 2026-07-29 to 2026-07-31, the
+committed (HEAD) recipe runs the `4_8k` / `4x8k` pair - `10-reconstruction-texturing-export.md`
+sec. 9.2, 11.)*
 
 `%model_tag%` = the component name (or `maximal`). **Every model name is namespaced by the
 component being modelled**, and this is the single most important line in the workflow: it
@@ -1793,6 +1867,17 @@ the whole six-component project ("Model 1"), not one per component as hypothesis
 > `<comp>_HighPoly_Textured`, "the densest model guaranteed to exist"
 > [VERIFIED-as-defect: FINDINGS 2026-07-29 export probe; the `.bat` at
 > `RS_CLI/Scripts/ExportDeliverables.bat` still carries `_HighPoly_Raw` as of 2026-08-04].
+
+**[SUPERSEDED] - both paragraphs above.** (1) The model was never missing: `-selectModel`
+resolves a name only inside the ACTIVE component, so the workflow now issues
+`call :run -selectComponent "%comp%"` before every export of a component, and the PLY (and
+the LAS) come from `_HighPoly_Raw` [FINDINGS 2026-09-02]. (2) A by-parts export writes one
+file, one MTL and **one `.rsInfo` per part** (`<comp>_NNNNNNN.obj.rsInfo`), not one per set
+[FINDINGS 2026-10-02 export-frame probe; `10-reconstruction-texturing-export.md` sec. 13.4].
+(3) Since 2026-10-02 the snippet's shape is: frame chosen before the boot (`RS_PROJECT_CRS`
+required unless `RS_ALLOW_UNPINNED_CRS=1`), empty format folders required, the CRS pinned
+after `-load`, a fourth export `las\<comp>.las`, and the export oracle over every folder after
+the quit - exit `6` on a BLOCK, `7` when it could not run (`10-...` sec. 13.7).
 
 A pre-flight worth having: **a stale `<name>.rsproj.new` beside the project** (from an
 interrupted GUI save) makes `-load` emit warning-class `0x82000017` while still completing —
@@ -1934,6 +2019,6 @@ Every [OPEN] item raised in this document, with the cheapest probe that would cl
 | A12 | **Attempts that RE-IMPORT a previously fused component harvest nothing.** cluster_1 attempts 2–4, whose scenes contained `cluster_1_m_c0.rsalign` from attempt 1, all recorded `identity_r0: 0`, while attempts 1 and 5 harvested normally. Consistent with the ordinal/identity rule but not established; did not recur in merged5. **Do not build on it without a probe.** | Import one previously fused `.rsalign` from its original location into a fresh scene, run one peel lap, count sidecars. Minutes. |
 | A13 | **A one-off, unexplained cmd anomaly:** after D6's 56-minute merge block, `%RealityScan%` expanded **empty** ("'-delegateTo' is not recognized") and the export step died. Single occurrence across ~10 identical workflows. | No probe designed; watch for recurrence. If it recurs, log `%RealityScan%` immediately before every `:run` for the affected workflow. |
 | A14 | **Can headless RS 2.2 hit a licensing/activation prompt that manifests as a silent hang?** Nothing in two years of headless production recorded one — absence of evidence, not evidence of absence. The Help states some pop-ups (a log-in window is named) still demand interaction even under `-silent` [OFFICIAL: tutorials/headless]. | No cheap probe designed. Mitigation meanwhile: the 2 h stall warning plus the `#timeout`-from-0.00 signature. |
-| A15 | **Does the hand-merged 13-column flight-log format survive an app update?** `C:\Program Files\Epic Games\RealityScan_2.2\flightlogs.xml` was hand-edited to add `{B438A617-2434-5A24-C1B7-58980F28345A}`; an update that replaces the file silently drops orientation and per-image accuracies from every import. | After any RealityScan update, grep the installed `flightlogs.xml` for the GUID before the first run. Seconds — but it must be in the update checklist, not remembered. |
+| A15 | ~~**Does the hand-merged 13-column flight-log format survive an app update?**~~ **ANSWERED 2026-08-16 - it did not**: the install was stock again (`grep -c B438A617` returned 0), and the orientation accuracies were being dropped on every import [VERIFIED: `modules/flightlog_format.py` docstring; `12-...` `F-15`]. `C:\Program Files\Epic Games\RealityScan_2.2\flightlogs.xml` was hand-edited to add `{B438A617-2434-5A24-C1B7-58980F28345A}`; an update that replaces the file silently drops orientation and per-image accuracies from every import. | No longer a checklist item: the align module asserts the format before every import, and since 2026-10-02 the preflight gate checks and repairs every format id an in-scope params file names before every execution (`09-...` sec. 3.7). |
 | A16 | **Does `-deleteAutosave` do anything when appended to `-newScene`?** It is documented only as an optional parameter of `-load`, and `-newScene` is documented as taking none [OFFICIAL: appbasics/allcommands]. `startRealityScan.bat`'s instance-reuse branch has issued `-newScene -deleteAutosave` in production since 2026-07-21 with no error and no observed stale autosave — but `appAutoSaveMode=false` is also pinned, so the two mitigations are confounded. | Boot an instance with `appAutoSaveMode=true`, force an autosave, then reuse the instance with `-newScene -deleteAutosave` and check whether the autosave file is gone. If not, move the reset to `-load <path> deleteAutosave` or clear the autosave from the driver. Minutes. |
 | A17 | **Is `-selectImage`'s regexp form broken, or does 2.2 expect a different regexp dialect?** Only "silently selects nothing" is established, not why; the Help's `imagePath\|regexp` wording promises more. The forum-mining follow-up is open [FINDINGS 2026-07-23]. | On the smoke fixture, try the same selection as: literal full path (known-good control), bare stem, `.*` -wrapped, ECMAScript `^.*P231C.*$`, and a backslash-escaped Windows path pattern — one `-selectImage` each followed by a selection-visible operation. Under 10 minutes and it either finds a working dialect or converts the [CONTRADICTED] into a hard "regexp is dead in 2.2". |

@@ -60,6 +60,17 @@ class FakeStore:
         self.data.setdefault(section, {})[key] = value
 
 
+@pytest.fixture(autouse=True)
+def errors_dir(tmp_path, monkeypatch):
+    """Lock and marker files go to tmp_path, never the checkout's
+    RS_CLI/Errors (testing.md): a launch that gets past the guards takes
+    the instance lock there - RS1.lock, the production instance's name -
+    before its first subprocess call."""
+    folder = tmp_path / 'Errors'
+    monkeypatch.setattr(cli_mod, 'ERRORS_DIR', str(folder))
+    return folder
+
+
 def _cli(tmp_path, instance='RS1'):
     exe = tmp_path / 'RealityScan.exe'
     exe.write_text('stub', encoding='utf-8')
@@ -148,19 +159,24 @@ def test_boot_refuses_unsafe_instance_names(tmp_path, monkeypatch, instance):
     assert 'deleteAutosave' in message
 
 
-def test_boot_accepts_a_normal_instance_name(tmp_path, monkeypatch):
+def test_boot_accepts_a_normal_instance_name(tmp_path, monkeypatch,
+                                            errors_dir):
     """The guard must not fire on the ordinary case - proved by getting
     PAST it to the first subprocess call."""
     calls = []
+    locked = []
 
     def fake_run(*a, **k):
         calls.append(a)
+        locked.append(os.path.isfile(errors_dir / 'RS1.lock'))
         raise RuntimeError('stop here: the guard let us through')
     monkeypatch.setattr(cli_mod.subprocess, 'run', fake_run)
     cli = _cli(tmp_path, instance='RS1')
     with pytest.raises(RuntimeError, match='stop here'):
         cli.run_batch_script('AlignZone.bat', ['a', 'b'], str(tmp_path))
     assert calls, 'the guard blocked a legitimate instance name'
+    # The lock it took on the way is the test's own, and is let go.
+    assert locked == [True] and not (errors_dir / 'RS1.lock').exists()
 
 
 def test_wildcard_stays_legal_for_attach(tmp_path, monkeypatch):

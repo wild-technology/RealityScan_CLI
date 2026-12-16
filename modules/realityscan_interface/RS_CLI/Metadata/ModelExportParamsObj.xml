@@ -1,4 +1,23 @@
 <Configuration>
+  <!-- FRAME: LOCAL, not publishable. Coordinate type 0 (Grid plane):
+       RealityScan's local scene frame with an identity transformToModel, so
+       nothing in the export says where it is (FINDINGS 2026-10-02
+       export-frame probe). cesium_placement, export_oracle and publish_nira
+       refuse what it writes.
+
+       ModelToFinal.bat's OBJ (export format obj): scale 100 and the Unreal
+       transformation preset, for an engine, in centimetres. Kept as it has
+       been run. A georeferenced mesh goes out through
+       ModelExportParamsObj_MetricShifted.xml instead.
+
+       Completed on 2026-10-02 against the owner's GUI export of the OBJ
+       dialog (_gui_reference/export_OBJ.xml): the nine keys it did not name
+       were added with the GUI's values (a params file governs only the keys
+       it names; the rest kept whatever the instance held). No value it
+       already named was changed. The two MvsMeshExport*Format_Normal_0 keys
+       are the normal-map layer's: this preset writes normal maps, the GUI
+       export does not, so they are absent from the reference and kept here
+       on purpose. -->
   <entry key="ModelExportFormatVersion" value="0"/>
   <entry key="MvsMeshExportCamerasAsModelPart" value="false"/>
   <entry key="MvsMeshExportTexturingAllowed" value="-1"/>
@@ -41,4 +60,13 @@
   <entry key="MvsMeshExportTexOneFile" value="0"/>
   <entry key="MvsMeshExportTexturing" value="true"/>
   <entry key="MvsMeshExportEmbeddTxrsAllowed" value="0"/>
+  <entry key="MvsExportRandomPartColor" value="false"/>
+  <entry key="MvsMeshExportByPartsAllowed" value="-1"/>
+  <entry key="MvsMeshExportCamerasVisible" value="-1"/>
+  <entry key="MvsMeshExportColorsAllowed" value="-1"/>
+  <entry key="MvsMeshExportMaterialsAllowed" value="0"/>
+  <entry key="MvsMeshExportShowTileType" value="-1"/>
+  <entry key="MvsMeshExportTexImgFormat_Unwrap_0" value="jpg"/>
+  <entry key="MvsMeshExportTexPixFormat_Unwrap_0" value="24bppBGR"/>
+  <entry key="MvsMeshExportTexturing_Unwrap_0" value="-1"/>
 </Configuration>

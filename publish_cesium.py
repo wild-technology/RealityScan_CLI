@@ -13,7 +13,13 @@ vertical did not.
 This script is the scripted equivalent that does place them properly:
 
     1. read the export's ``.rsInfo`` sidecar for the CRS and transformToModel
-    2. resolve the mesh into that global CRS (auto-detected, then validated)
+    2. resolve the mesh into that global CRS (auto-detected, then validated;
+       a mesh in the wrong hemisphere of its UTM zone - every NA167 H2075
+       export, FINDINGS 2026-10-02 - is refused with that diagnosis). An
+       export RELABELLED by modules.hemisphere_relabel (the owner's remedy
+       (A) for NA167, 2026-10-03) places like any other; its provenance is
+       logged and goes into --plan-json, and a file edited after its
+       relabel is refused (relabel_provenance)
     3. anchor it, convert the anchor's SEA-SURFACE depth to an ELLIPSOIDAL
        height through the EGM2008 geoid, and rewrite the mesh local to it
     4. POST /v1/assets with sourceType=3D_CAPTURE and options.position
@@ -60,9 +66,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from modules.cesium_placement import (  # noqa: E402
-    PlacementError, enable_geoid_network, nav_envelope_from_flight_log,
-    plan_placement, rewrite_obj_local,
+    PlacementError, enable_geoid_network, find_rsinfo,
+    nav_envelope_from_flight_log, plan_placement, rewrite_obj_local,
 )
+from modules.flight_logs import crs_for_flight_log  # noqa: E402
 
 logger = logging.getLogger('publish_cesium')
 
@@ -153,6 +160,43 @@ def select_objs(directory: Path, mode: str) -> list[Path]:
 # --------------------------------------------------------------------------
 # Planning
 # --------------------------------------------------------------------------
+
+def relabel_provenance(objs: list[Path]) -> list[str]:
+    """What a hemisphere relabel record says about these meshes: its
+    provenance sentences, or PlacementError when one forbids publishing.
+
+    NA167 H2075 is exported under the UTM twin of its zone and RELABELLED to
+    its real one (owner remedy (A), 2026-10-03, FINDINGS 2026-10-02 [NA167
+    H2075]) by modules.hemisphere_relabel, which leaves
+    ``hemisphere_relabel.json`` beside what it changed. plan_placement reads
+    the relabelled labels like any others and places the mesh right - and
+    said nothing about the edit, where publish_nira says it. So each
+    ``relabelled-hemisphere`` WARN is logged and returned (main puts it in
+    the plan), and every BLOCK of export_oracle.relabel_findings - a
+    sidecar edited or added after its relabel, an interrupted or unreadable
+    record - refuses: nothing then says which hemisphere its labels are in.
+    The ion asset description is left as given: whether a published asset
+    should carry the provenance (which names local paths and the user who
+    ran the relabel) is the owner's call.
+    """
+    from modules import export_oracle
+
+    sidecars = [sidecar for sidecar in (find_rsinfo(obj) for obj in objs)
+                if sidecar is not None]
+    notes, blocks = [], []
+    for path, finding in export_oracle.relabel_findings(sidecars):
+        if finding.severity == 'BLOCK':
+            blocks.append(f'[{finding.code}] {path.name}: {finding.message}')
+        elif finding.severity == 'WARN':
+            logger.warning('%s [%s] %s', path.name, finding.code,
+                           finding.message)
+            notes.append(finding.message)
+    if blocks:
+        raise PlacementError(
+            'refusing to publish: the meshes lie under a hemisphere relabel '
+            'record that no longer describes them.\n  ' + '\n  '.join(blocks))
+    return notes
+
 
 def referenced_companions(objs: list[Path]) -> list[Path]:
     """The .mtl files an OBJ names, and the textures those .mtl files name.
@@ -432,9 +476,13 @@ def main() -> int:
                         help='where to write the local-frame copy '
                              '(default: <dir>/_cesium_local)')
     parser.add_argument('--texture-format', default='KTX2',
-                        choices=('AUTO', 'WEBP', 'KTX2'))
+                        choices=('AUTO', 'WEBP', 'KTX2'),
+                        help='texture compression Cesium ion applies when '
+                             'tiling (default KTX2)')
     parser.add_argument('--geometry-compression', default='DRACO',
-                        choices=('NONE', 'DRACO', 'MESHOPT', 'QUANTIZATION'))
+                        choices=('NONE', 'DRACO', 'MESHOPT', 'QUANTIZATION'),
+                        help='mesh compression Cesium ion applies when '
+                             'tiling (default DRACO)')
     parser.add_argument('--token', default=None,
                         help='ion access token (default: CESIUM_ION_TOKEN)')
     parser.add_argument('--poll', action='store_true',
@@ -444,9 +492,13 @@ def main() -> int:
                              'assert it landed where we asked (implies '
                              '--poll)')
     parser.add_argument('--tolerance-m', type=float,
-                        default=DEFAULT_TOLERANCE_M)
+                        default=DEFAULT_TOLERANCE_M,
+                        help='largest horizontal disagreement, in metres, '
+                             'between where the mesh should sit and where '
+                             'Cesium placed it before the verify fails')
     parser.add_argument('--vertical-tolerance-m', type=float,
-                        default=DEFAULT_VERTICAL_TOLERANCE_M)
+                        default=DEFAULT_VERTICAL_TOLERANCE_M,
+                        help='the same check for height, in metres')
     parser.add_argument('--dry-run', action='store_true',
                         help='plan and stage, print the placement and the '
                              'exact request body, upload nothing')
@@ -463,6 +515,7 @@ def main() -> int:
 
     objs = select_objs(root, args.parts)
     logger.info('publishing %d mesh file(s) from %s', len(objs), root)
+    relabelled = relabel_provenance(objs)
 
     nav_envelope = None
     if args.flight_log:
@@ -470,8 +523,14 @@ def main() -> int:
         logger.info('nav envelope from %s: %s',
                     Path(args.flight_log).name, nav_envelope)
 
+    # The zone tag of the flight log's name is the one thing that tells an
+    # alignment georeferenced in the other hemisphere from an export pinned
+    # to the other twin of the zone, which write the same numbers
+    # (cesium_placement.diagnose_hemisphere).
     plan, localised = plan_placement(objs, nav_envelope, args.geoid,
-                                     apply_geoid=not args.no_geoid)
+                                     apply_geoid=not args.no_geoid,
+                                     dive_crs=crs_for_flight_log(
+                                         args.flight_log))
     logger.info('CRS %s, transformToModel read as %s',
                 plan['crs'], plan['interpretation'])
     logger.info('anchor lon=%.6f lat=%.6f  depth %.2f m + geoid N %+.2f m '
@@ -480,6 +539,7 @@ def main() -> int:
                 plan['geoid_n_m'], plan['height_ellipsoidal_m'])
     logger.info('extent %.1f x %.1f x %.1f m over %d vertices',
                 *plan['extent_m'], plan['vertex_count'])
+    plan['relabel'] = relabelled
 
     if args.plan_json:
         Path(args.plan_json).write_text(json.dumps(plan, indent=2),

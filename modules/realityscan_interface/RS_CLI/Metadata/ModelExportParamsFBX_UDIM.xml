@@ -2,6 +2,9 @@
   <entry key="ModelExportFormatVersion" value="13"/>
   <entry key="MvsMeshExportCamerasAsModelPart" value="false"/>
   <entry key="MvsMeshExportTexturingAllowed" value="-1"/>
+  <entry key="MvsMeshExportTexturing_Color8_0" value="-1"/>
+  <entry key="MvsMeshExportTexturing_Normal_0" value="false"/>
+  <entry key="MvsMeshExportTexturing_Unwrap_0" value="false"/>
   <entry key="MvsExportIsModelCoordinates" value="0"/>
   <entry key="MvsExportIsGeoreferenced" value="0x1"/>
   <entry key="MvsExportScaleZ" value="100.0"/>

@@ -3,6 +3,12 @@
 
 Loops exports/<component>/obj (the format BOTH platforms recommend for
 photogrammetry) and drives publish_cesium.py / publish_nira.py per component.
+The Nira asset also takes exports/<component>/las, the point cloud
+ExportDeliverables.bat writes beside the mesh: a point cloud can only join
+a Nira asset in its INITIAL upload. publish_nira verifies every sidecar
+with the export oracle; it is handed what that needs - the preset each
+folder was exported with, the dive's CRS and its flight log - so the CRS
+label and the preset echo are checked rather than only warned about.
 Each destination activates only when its credentials are present, and
 --dry-run previews every command without uploading anything:
 
@@ -14,7 +20,7 @@ Results land in <workspace>/publish_report.json so WildScan can show them.
 
 Usage:
     py -3.13 publish_batch.py --workspace F:/na156_h2024_v2 \
-        --prefix "IN-401" [--flight-log <log>] [--dry-run]
+        --prefix "IN-401" [--flight-log <log>] [--crs epsg:NNNNN] [--dry-run]
 """
 from __future__ import annotations
 
@@ -70,6 +76,41 @@ def resolve_input_crs(workspace: Path) -> str | None:
     return crs_for_flight_log(str(log)) if log else None
 
 
+def nira_export_args(comp: Path, crs: str | None,
+                     flight_log: Path | None) -> list[str]:
+    """What publish_nira needs to verify a component, beyond its name.
+
+    ``--preset`` / ``--pointcloud-preset`` are the georeferenced presets
+    ExportDeliverables.bat writes obj/ and las/ with
+    (export_deliverables.GEOREFERENCED_PRESETS). A local-frame export is
+    held to them too, and refused for its frame: nothing local is
+    publishable. ``--pointcloud-dir`` only for a las/ that holds a file -
+    publish_nira refuses a folder that is not there - and its absence is
+    said loudly, because the asset can never get a point cloud afterwards.
+    """
+    if str(REPO) not in sys.path:
+        sys.path.insert(0, str(REPO))
+    from modules.export_deliverables import deliverable_presets
+    presets = deliverable_presets(local=False)
+    args = ['--preset', presets['obj'][0]]
+    las = comp / 'las'
+    if las.is_dir() and any(path.is_file() for path in las.iterdir()):
+        args += ['--pointcloud-dir', str(las),
+                 '--pointcloud-preset', presets['las'][0]]
+    else:
+        logger.warning(
+            '%s has no las/ point cloud: the Nira asset would go up without '
+            'one, and a point cloud cannot be added to a Nira asset after '
+            'its first upload. Export it with ExportDeliverables (the LAS is '
+            'skipped under RS_EXPORT_SKIP_PLY and in the local frame) before '
+            'the real upload.', comp.name)
+    if crs:
+        args += ['--crs', crs]
+    if flight_log:
+        args += ['--flight-log', str(flight_log)]
+    return args
+
+
 def run(argv: list[str], dry_run: bool) -> dict:
     printable = ' '.join(a if ' ' not in a else f'"{a}"' for a in argv)
     if dry_run:
@@ -90,21 +131,32 @@ def run(argv: list[str], dry_run: bool) -> dict:
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format='%(levelname)s %(message)s')
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--workspace', required=True)
+    parser.add_argument('--workspace', required=True,
+                        help='the dive results folder; components are read '
+                             'from its exports folder (one obj subfolder per component)')
     parser.add_argument('--prefix', required=True,
                         help='asset-name prefix, e.g. the wreck name')
     parser.add_argument('--flight-log', default=None,
                         help='flight log for this cruise. Its nav envelope '
                              'is an independent check on how each mesh is '
                              'placed (default: resolved from the workspace)')
+    parser.add_argument('--crs', default=None,
+                        help='the CRS of the dive as authority:id (e.g. '
+                             'epsg:32653); every Nira sidecar must name it '
+                             '(default: from the zone-tagged flight log)')
     parser.add_argument('--components', nargs='*', default=None,
                         help='subset of component names (default: all exported)')
-    parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--dry-run', action='store_true',
+                        help='check every component and print what would be '
+                             'uploaded, without uploading anything')
     args = parser.parse_args()
 
     exports = Path(args.workspace) / 'exports'
     if not exports.is_dir():
-        raise SystemExit(f'no exports directory under {args.workspace}')
+        raise SystemExit(
+            f'No exports folder under {args.workspace}.\n'
+            'Next: run the Export stage first (py -3.13 export_deliverables.py), '
+            'or check the --workspace path.')
 
     # publish_cesium now takes the CRS from each mesh's own .rsInfo sidecar,
     # which records what the exporter actually did rather than what a
@@ -121,6 +173,17 @@ def main() -> int:
             'no zone-tagged flight_log*_UTM.txt under %s - publishing without '
             'the independent nav check. Placement will rest on the .rsInfo '
             'sidecar alone. Pass --flight-log to be explicit.', args.workspace)
+    # The CRS each Nira sidecar must name. A UTM offset passes the area-of-
+    # use check of ANY zone's label, so the label compared with the dive's
+    # CRS is the only thing that catches a wrong zone (NA165 H2060: 55N on
+    # a 2S dive).
+    crs = args.crs or resolve_input_crs(Path(args.workspace))
+    if not crs:
+        logger.warning(
+            'no CRS for the Nira uploads (no --crs, and no zone-tagged '
+            "flight log): publish_nira will not compare the coordinate "
+            "system each sidecar names with the dive's. Pass --crs "
+            'epsg:NNNNN.')
 
     cesium_token = os.environ.get('CESIUM_ION_TOKEN')
     nira_dir = os.environ.get('NIRACLIENT_DIR')
@@ -130,8 +193,11 @@ def main() -> int:
         logger.warning('NIRACLIENT_DIR not set - Nira uploads inactive '
                        '(Enterprise plan + configured niraclient required)')
     if not (cesium_token or nira_dir or args.dry_run):
-        raise SystemExit('no destination configured and not --dry-run - '
-                         'nothing to do')
+        raise SystemExit(
+            'Nothing to publish to: no destination is configured. '
+            'Nothing was uploaded.\n'
+            'Next: set CESIUM_ION_TOKEN and/or NIRACLIENT_DIR, or add '
+            '--dry-run to check without uploading.')
 
     report: dict = {'started': time.strftime('%Y-%m-%d %H:%M:%S'),
                     'assets': []}
@@ -142,7 +208,11 @@ def main() -> int:
         wanted = set(args.components)
         comps = [c for c in comps if c.name in wanted]
     if not comps:
-        raise SystemExit('no exported obj/ components found')
+        raise SystemExit(
+            f'No exported components found under {exports}. '
+            'Nothing was uploaded.\n'
+            'Next: run the Export stage first (export_deliverables.py), '
+            'or check the --components names.')
 
     for comp in comps:
         name = f'{args.prefix} {comp.name}'
@@ -159,7 +229,8 @@ def main() -> int:
         if nira_dir or args.dry_run:
             argv = [sys.executable, str(REPO / 'publish_nira.py'),
                     '--name', name, '--dir', str(comp / 'obj'),
-                    '--niraclient', nira_dir or '<NIRACLIENT_DIR>']
+                    '--niraclient', nira_dir or '<NIRACLIENT_DIR>',
+                    *nira_export_args(comp, crs, flight_log)]
             if args.dry_run:
                 argv.append('--dry-run')
             entry['nira'] = run(argv, args.dry_run)
@@ -168,12 +239,25 @@ def main() -> int:
                   encoding='utf-8') as fh:
             json.dump(report, fh, indent=2)
 
-    ok = all(r.get('success', True)
-             for a in report['assets']
-             for r in (a.get('cesium'), a.get('nira')) if r)
-    logger.info('published %d component(s); report: %s',
-                len(report['assets']),
-                Path(args.workspace) / 'publish_report.json')
+    failed = []
+    for a in report['assets']:
+        for dest in ('cesium', 'nira'):
+            r = a.get(dest)
+            if r and not r.get('success', True):
+                failed.append(f"{a['component']} ({dest.capitalize()}, "
+                              f"exit {r.get('returncode', r.get('exit', '?'))})")
+    ok = not failed
+    total = len(report['assets'])
+    bad = len({f.split(' ')[0] for f in failed})
+    report_path = Path(args.workspace) / 'publish_report.json'
+    if ok:
+        logger.info('Published %d of %d component(s). Report: %s',
+                    total, total, report_path)
+    else:
+        logger.error('Published %d of %d component(s). FAILED: %s - see the '
+                     'lines above. Next: open %s, fix the cause and run the '
+                     'same command again.', total - bad, total,
+                     ', '.join(failed), report_path)
     return 0 if ok else 1
 
 

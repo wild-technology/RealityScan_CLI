@@ -1,7 +1,7 @@
 @echo off
 setlocal
 :: Canonical per-zone alignment workflow (2026-07 consolidation of
-:: AlignImagesFromFolder.bat's chaining/CRS handling and
+:: the retired single-folder workflow's chaining/CRS handling and
 :: AlignZonesSequentially.bat's settings application - see
 :: docs/settings-evaluation-2026-07.md).
 ::
@@ -28,8 +28,11 @@ setlocal
 :: never achievable - it described a guarantee this script cannot make.
 
 echo Reading default variables
+:: Names this script to the preflight gate SetVariables.bat ends with, and
+:: carries the gate's verdict out (2 blocked, 3 RealityScan absent, 4 usage).
+set "RS_WORKFLOW=%~nx0"
 call "%~dp0SetVariables.bat"
-if errorlevel 1 exit /b 1
+if errorlevel 1 exit /b %errorlevel%
 set "AlignmentParams=%Metadata%\AlignmentParams.xml"
 :: Test-cell override (PRIORS_DISTORTION_TEST_PLAN): a cell may point at
 :: a variant params file without touching the canonical Metadata copy.
@@ -56,9 +59,9 @@ if defined RS_REGISTRATION_PARAMS if not "%RS_REGISTRATION_PARAMS%" == "" set "R
 set "ResultsLog=%ErrorPath%\results_%RS_INSTANCE%.log"
 set "ErrorsFile=%ErrorPath%\errors_%RS_INSTANCE%.txt"
 
-if [%1] == [] ( echo ERROR: zone input directory required & exit /b 1 )
-if [%2] == [] ( echo ERROR: component output directory required & exit /b 1 )
-if [%5] == [] ( echo ERROR: scene name required & exit /b 1 )
+if [%1] == [] ( echo ERROR: zone input directory required. Nothing was started. & echo   Usage:   %~nx0 "ZONE_IMAGES_DIR" "OUTPUT_DIR" "FLIGHT_LOG_OR_EMPTY" "FLIGHT_PARAMS_OR_EMPTY" SCENE_NAME [MIN_CAMERAS] & echo   Example: %~nx0 "D:\dive\zone_1" "D:\dive\align\zone_1" "" "" zone_1 50 & exit /b 1 )
+if [%2] == [] ( echo ERROR: component output directory required. Nothing was started. & echo   Usage:   %~nx0 "ZONE_IMAGES_DIR" "OUTPUT_DIR" "FLIGHT_LOG_OR_EMPTY" "FLIGHT_PARAMS_OR_EMPTY" SCENE_NAME [MIN_CAMERAS] & echo   Example: %~nx0 "D:\dive\zone_1" "D:\dive\align\zone_1" "" "" zone_1 50 & exit /b 1 )
+if [%5] == [] ( echo ERROR: scene name required. Nothing was started. & echo   Usage:   %~nx0 "ZONE_IMAGES_DIR" "OUTPUT_DIR" "FLIGHT_LOG_OR_EMPTY" "FLIGHT_PARAMS_OR_EMPTY" SCENE_NAME [MIN_CAMERAS] & echo   Example: %~nx0 "D:\dive\zone_1" "D:\dive\align\zone_1" "" "" zone_1 50 & exit /b 1 )
 set "input_dir=%~1"
 set "output_dir=%~2"
 set "flight_log_dir=%~3"
@@ -93,7 +96,7 @@ echo Scene Name: %scene_name%
 echo Min Component Size: %min_component_size%
 
 echo Starting RealityScan
-call "%~dp0startRealityScan.bat"
+call "%~dp0startRealityScan.bat" gated
 if errorlevel 1 exit /b 1
 
 echo Creating new scene
@@ -225,7 +228,8 @@ if not "%flight_log_dir%" == "" (
     call :run -importFlightLog "%flight_log_dir%" "%flight_log_params_dir%" || goto :fail
 )
 
-echo Aligning images - this may take a long time
+echo Aligning images - this may take hours.
+echo   Live progress: %ErrorPath%\progress_%RS_INSTANCE%.txt
 call :run -align || goto :fail
 
 :: Flight-log import leaves its matched images ACTIVELY SELECTED, and

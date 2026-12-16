@@ -1,0 +1,29 @@
+<Configuration id="{54A4029C-DE57-43F6-8F81-75C62E159021}">
+  <!-- DELIVERABLE UNWRAP, AdaptiveTexelSize, 16K pages: the default unwrap
+       of the simplified model every deliverable is exported from. Owner
+       decision 2026-10-02: deliverable textures are 16K, per Nira (maximum
+       texture 16384); a Nanite mesh in Unreal also uses up to 4x fewer of
+       its 64 material slots with 16K pages (one texture page is one
+       material).
+
+       Unwrapping_Simplified_AdaptiveTexel_8k.xml with one value changed:
+       unwrapMaxTexResolution 8192 to 16384. Every other value is the owner's
+       GUI export of the Unwrap panel in AdaptiveTexelSize style
+       (_gui_reference/unwrap_AdaptiveTexelSize.xml). Not adopted:
+       Nira's large-triangle threshold 250 against the 400 here; the owner
+       kept 400 and declined 250 at the
+       owner sign-off 2026-10-03 (FINDINGS 2026-10-03). -->
+  <entry key="unwrapCheckerBoardCellCount" value="8"/>
+  <entry key="unwrapButtonDisabled" value="0"/>
+  <entry key="unwrapGutter" value="2"/>
+  <entry key="unwrapMinTexResolution" value="1024"/>
+  <entry key="chartDefragment" value="true"/>
+  <entry key="unwrapStyle" value="AdaptiveTexelSize"/>
+  <entry key="unwrapMinTexelSizeType" value="1"/>
+  <entry key="unwrapMaxTexelSizeType" value="0"/>
+  <entry key="unwrapFillTextures" value="0x1"/>
+  <entry key="unwrapFillTexWithCheckerboardYesNo" value="false"/>
+  <entry key="unwrapMaxTexResolution" value="16384"/>
+  <entry key="unwrapLargeTriangleRemovalThr" value="400"/>
+  <entry key="unwrapMethod" value="Geometric"/>
+</Configuration>

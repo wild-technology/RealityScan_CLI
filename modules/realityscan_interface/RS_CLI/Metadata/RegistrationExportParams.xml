@@ -10,13 +10,14 @@
        before 2026-08-16, so this one is gated twice:
        modules/flightlog_format.assert_calibration_format_installed()
        checks the GUID is installed before the align, and AlignZone.bat
-       checks the exported CSV opens with "#cameras N" after each export.
+       checks the exported CSV opens with its #cameras N header after each
+       export.
        Only the CONTENT proves which format actually ran.
 
        {E7C3B1A9...0A48} is defined in the repo's calibration.xml:
        component membership plus the per-camera prior readback (focal, k1
        and k2 come back DIFFERENT per camera family iff the priors really
-       landed), with requiresGeoref="0" so identity stays readable for a
+       landed), with requiresGeoref=0 so identity stays readable for a
        component that failed to georeference.
 
        This file names ONE key deliberately. The other ~36 calex* keys are

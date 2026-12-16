@@ -8,6 +8,10 @@ FINDINGS 2026-09-01). Without the census agreeing, a run whose OBJ and FBX were
 both complete failed with "1 of 3 expected deliverable folder(s) hold no file:
 zone_all_c17/ply".
 
+Since 2026-10-02 the .bat also writes las/, the Nira point cloud, from the same
+coloured _HighPoly_Raw as the PLY: the skip takes both point clouds, and the
+local frame (RS_ALLOW_UNPINNED_CRS=1) has no LAS at all.
+
 The census must keep its teeth for every format that WAS requested - that guard
 is the reason do-nothing exports get caught at all.
 """
@@ -25,17 +29,30 @@ from modules.export_deliverables import (EXPORT_KINDS, expected_kinds,
 
 @pytest.fixture(autouse=True)
 def _clear_env(monkeypatch):
-    monkeypatch.delenv('RS_EXPORT_SKIP_PLY', raising=False)
+    # set-then-delete registers each name, so a driver run elsewhere in the
+    # process that leaves one behind is not what these tests read.
+    for name in ('RS_EXPORT_SKIP_PLY', 'RS_ALLOW_UNPINNED_CRS'):
+        monkeypatch.setenv(name, 'x')
+        monkeypatch.delenv(name)
 
 
-def test_default_expects_all_three():
-    assert expected_kinds() == EXPORT_KINDS
-    assert 'ply' in expected_kinds()
+def test_default_expects_all_four():
+    assert expected_kinds() == EXPORT_KINDS == ('obj', 'fbx', 'ply', 'las')
 
 
-def test_skip_ply_drops_only_ply(monkeypatch):
+def test_skip_ply_drops_both_point_clouds(monkeypatch):
     monkeypatch.setenv('RS_EXPORT_SKIP_PLY', '1')
     assert expected_kinds() == ('obj', 'fbx')
+
+
+def test_the_local_frame_has_no_las(monkeypatch):
+    monkeypatch.setenv('RS_ALLOW_UNPINNED_CRS', '1')
+    assert expected_kinds() == ('obj', 'fbx', 'ply')
+    # Read as the .bat reads it: one token, exactly "1".
+    monkeypatch.setenv('RS_ALLOW_UNPINNED_CRS', '1 ')
+    assert expected_kinds() == ('obj', 'fbx', 'ply')
+    monkeypatch.setenv('RS_ALLOW_UNPINNED_CRS', '0')
+    assert expected_kinds() == EXPORT_KINDS
 
 
 def _make(tmp_path, comp, kinds):
@@ -46,9 +63,16 @@ def _make(tmp_path, comp, kinds):
     return str(tmp_path)
 
 
-def test_missing_ply_is_reported_by_default(tmp_path):
+def test_missing_point_clouds_are_reported_by_default(tmp_path):
     root = _make(tmp_path, 'c1', ('obj', 'fbx'))
-    assert missing_exports(root, ['c1']) == ['c1/ply']
+    assert missing_exports(root, ['c1']) == ['c1/ply', 'c1/las']
+
+
+def test_a_missing_las_is_reported_by_default(tmp_path):
+    """The Nira point cloud is a deliverable: a point cloud can only join a
+    Nira asset in its initial upload."""
+    root = _make(tmp_path, 'c1', ('obj', 'fbx', 'ply'))
+    assert missing_exports(root, ['c1']) == ['c1/las']
 
 
 def test_missing_ply_is_not_reported_when_skipped(tmp_path, monkeypatch):

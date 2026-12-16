@@ -18,6 +18,7 @@
 /modules/realityscan_interface/RS_CLI/Errors/results*.log
 /modules/realityscan_interface/RS_CLI/Errors/*.lock
 /modules/realityscan_interface/RS_CLI/Errors/*.dmp
+/modules/realityscan_interface/RS_CLI/Errors/prev_*.txt
 /modules/realityscan_interface/RS_CLI/Models/
 
 # Per-user persisted prompt defaults (see module_base/settings_store.py)
@@ -42,3 +43,11 @@ _probe_cesium/
 CONTRIBUTING.local.md
 # pytest's own cache directory
 .pytest_cache/
+
+# The one-time pristine copy modules/rs_preflight.py keeps beside a params
+# xml before it first rewrites a drifted value (the repaired .xml is the
+# tracked file; the .bak is this machine's undo)
+/modules/realityscan_interface/RS_CLI/Metadata/*.xml.bak
+
+# Per-instance model-measure reports written by GenerateModel.bat
+/modules/realityscan_interface/RS_CLI/Errors/measure_*.html

@@ -11,6 +11,7 @@ from .. import camera_registry
 from .. import component_manifest
 from .. import flightlog_format
 from .. import prior_groups
+from .. import rs_preflight
 from ..flight_logs import (ensure_frame_match, find_flight_log,
                            epsg_for_utm_zone,
                            utm_zone_from_flight_log_name,
@@ -20,6 +21,10 @@ from .realityscan_cli import RealityScanCLI, METADATA_DIR, set_project_save_env
 # Component/scene files as exported by RealityScan (legacy RealityCapture
 # extensions still accepted so older outputs keep working).
 COMPONENT_EXTENSIONS = ('.rsalign', '.rcalign')
+
+# The two frames a trajectory can be in, and the template declaring each.
+UTM_FLIGHT_LOG_PARAMS = "FlightLogParams.xml"
+LOCAL_FLIGHT_LOG_PARAMS = "FlightLogParamsLocal.xml"
 
 
 def flight_log_params_template(metadata_dir: str, log_path: str | None,
@@ -36,8 +41,54 @@ def flight_log_params_template(metadata_dir: str, log_path: str | None,
     if explicit:
         return explicit
     if log_path and not utm_zone_from_flight_log_name(log_path):
-        return os.path.join(metadata_dir, "FlightLogParamsLocal.xml")
-    return os.path.join(metadata_dir, "FlightLogParams.xml")
+        return os.path.join(metadata_dir, LOCAL_FLIGHT_LOG_PARAMS)
+    return os.path.join(metadata_dir, UTM_FLIGHT_LOG_PARAMS)
+
+
+def flight_log_params_candidates(metadata_dir: str,
+                                 explicit: str | None = None) -> list[str]:
+    """Every template flight_log_params_template() can return for a run,
+    before its flight logs are known.
+
+    The preflight runs before the first module, when a chained run's zone
+    folders - and the log names that pick the frame - do not exist yet. An
+    explicit choice is the one file every zone gets; without one, either
+    template may be picked per zone, so both must be sound."""
+    if explicit:
+        return [explicit]
+    return [os.path.join(metadata_dir, UTM_FLIGHT_LOG_PARAMS),
+            os.path.join(metadata_dir, LOCAL_FLIGHT_LOG_PARAMS)]
+
+
+# What the align path reads besides its arguments, resolved in ONE place
+# each. The run path and the preflight both call these: a preflight that
+# resolved an override its own way would verify the canonical
+# AlignmentParams.xml while the run applied a variant (the shape of the
+# NA167 export failure - a params file nobody had read, exit code 0).
+
+def align_script() -> str:
+    """The align workflow script. RS_ALIGN_SCRIPT: test-cell override
+    (calibration ladder 2026-08-08). A variant .bat with the SAME contract
+    can be substituted without editing AlignZone.bat, which a live
+    production run may hold open (cmd reads .bat by byte offset; a mid-run
+    edit corrupts execution). Unset = production script."""
+    return os.environ.get('RS_ALIGN_SCRIPT') or 'AlignZone.bat'
+
+
+def alignment_params() -> str:
+    """The alignment settings AlignZone.bat will actually apply: the
+    RS_ALIGN_PARAMS override, else the canonical template."""
+    return (os.environ.get('RS_ALIGN_PARAMS')
+            or os.path.join(METADATA_DIR, 'AlignmentParams.xml'))
+
+
+def registration_export_params() -> str:
+    """The -exportRegistration params of AlignZone.bat's identity capture:
+    the RS_REGISTRATION_PARAMS override, else the canonical template."""
+    return (os.environ.get('RS_REGISTRATION_PARAMS')
+            or os.path.join(METADATA_DIR, 'RegistrationExportParams.xml'))
+
+
 SCENE_EXTENSIONS = ('.rsproj', '.rcproj')
 
 
@@ -170,6 +221,61 @@ class RealityScanAlignment(RSModule):
 
         return {**super().get_parameters(), **additional_params}
 
+    def explicit_flight_log_params(self) -> str | None:
+        """The operator's rs_flight_log_params when it names a file that
+        exists, else None (= pick the template per zone from the flight-log
+        name).
+
+        Frame-aware template selection (2026-08-08, fixes the run2
+        blocker): pinning the UTM template made every LOCAL-frame campaign
+        fail ensure_frame_match in __align_zone - the standard align path
+        could not process local:1 priors at all. An explicit
+        rs_flight_log_params wins; otherwise each zone's own flight-log
+        name picks the template (zone tag -> UTM, untagged -> local),
+        mirroring exactly the frame the downstream guard will enforce.
+        """
+        explicit_flp = None
+        if 'rs_flight_log_params' in self.params:
+            explicit_flp = self.params['rs_flight_log_params'].get_value() or None
+        if explicit_flp and not os.path.isfile(explicit_flp):
+            self.logger.error(
+                'rs_flight_log_params does not exist: %s - falling back to '
+                'frame-derived template selection', explicit_flp)
+            explicit_flp = None
+        return explicit_flp
+
+    def preflight(self) -> None:
+        """Gate the align workflow before the FIRST module of the chain
+        runs (RSModule.preflight; called by main.py).
+
+        Alignment is the last stage of extract -> georeference ->
+        preprocess -> batch -> align, so a params file RealityScan would
+        read wrongly, a format GUID missing from the install or an absent
+        RealityScan used to surface only after every stage before it had
+        run. The scope is what THIS run reads, resolved by the same
+        functions the run path calls: the script (RS_ALIGN_SCRIPT), the
+        alignment settings (RS_ALIGN_PARAMS), the registration-export
+        params (RS_REGISTRATION_PARAMS) and the flight-log params. The
+        per-zone copy of the flight-log params is generated at align time
+        and is gated again there, by the launcher.
+
+        Raises modules.rs_preflight.PreflightError when the run must not
+        start; nothing here catches it.
+        """
+        try:
+            executable = self.cli.find_executable()
+        except FileNotFoundError:
+            # Not an answer to give here: with no executable the gate
+            # resolves one itself and refuses with its own exit code (3,
+            # RealityScan absent) and the remedy.
+            executable = None
+        rs_preflight.gate(
+            align_script(),
+            [alignment_params(), registration_export_params()]
+            + flight_log_params_candidates(
+                METADATA_DIR, self.explicit_flight_log_params()),
+            mode='boot', exe=executable, logger=self.logger)
+
     @staticmethod
     def __superseded_path(output_folder: str) -> str:
         """Where a previous run's zone folder is moved to.
@@ -264,13 +370,34 @@ class RealityScanAlignment(RSModule):
         # CHANGED, previous components were built differently"
         # (PRODUCT_READINESS must-fix 2; persona-verified 2026-08-08 that
         # the two were previously messaged identically).
+        rs_executable = self.cli.find_executable()
         current_fp = align_fingerprint.build_fingerprint(
             flight_log_path or None,
             flight_log_params_path or None,
-            os.environ.get('RS_ALIGN_PARAMS')
-            or os.path.join(METADATA_DIR, 'AlignmentParams.xml'),
+            alignment_params(),
             min_component_size,
-            rs_executable=self.cli.find_executable())
+            rs_executable=rs_executable)
+        # RealityScan resolves format GUIDs against the flightlogs.xml and
+        # calibration.xml BESIDE THE EXE IT RUNS. The three format guards
+        # below used to pass no directory, so they checked (and repaired)
+        # the first standard install location: with the executable set in
+        # rs_settings.json or RS_EXECUTABLE to anything else, that is
+        # another install's copy - verified fine while the one this run
+        # launches still lacks the format - or "could not find" for an
+        # install that is there (review of the format guards, 2026-10-02).
+        # Same directory the preflight gate checks: dirname of the exe.
+        install_dir = os.path.dirname(os.path.abspath(rs_executable))
+        # ... and the same repair policy. These guards run AFTER the gate
+        # has passed (RealityScanAlignment.preflight) and after the
+        # supersede step below has moved the zone's previous output
+        # aside, so they must not reach a different verdict than it did:
+        # under RS_PREFLIGHT_REPAIR=refuse the gate changes nothing and
+        # says so, and a guard that then spliced the install xml - with a
+        # .bak - had repaired behind a policy that forbids it (review
+        # 2026-10-02). Read here, before the supersede step, so a value
+        # that is not a policy (PreflightUsageError, which the zone loop
+        # lets through) stops the run with nothing moved.
+        repair_formats = rs_preflight.repair_policy() != 'refuse'
 
         if os.path.isdir(output_folder) and os.listdir(output_folder):
             prev_fp = align_fingerprint.read_fingerprint(output_folder)
@@ -410,7 +537,8 @@ class RealityScanAlignment(RSModule):
             # testing/PRIORS_DISTORTION_TEST_PLAN.md item 1). Checking after
             # the import cannot detect this, so it is checked before.
             flightlog_format.assert_format_installed(
-                flight_log_params_path, self.logger)
+                flight_log_params_path, self.logger, install_dir=install_dir,
+                repair=repair_formats)
 
         # Sidecars must describe the images that are ACTUALLY here. A stale
         # set is silent: pose-bearing sidecars re-import the previous solve's
@@ -464,26 +592,28 @@ class RealityScanAlignment(RSModule):
         # settings and writes a different layout with exit code 0. Same
         # failure shape as the flight-log format, same treatment.
         #
-        # install_all_managed() is the ONLY code that puts the RUMI export
-        # formats there and had no callers at all until this line, so the
-        # export was reproducible only on a machine where someone had run
-        # `python -m modules.flightlog_format --install` by hand. Install
-        # first, then verify; the CSV content check in AlignZone.bat's
-        # :identityOne is the second half of the gate.
-        flightlog_format.install_all_managed(logger=self.logger)
+        # The guard installs the format it NAMES when it is missing (it
+        # heals through install_all_managed, the only code that puts the
+        # RUMI export formats there); the CSV content check in
+        # AlignZone.bat's :identityOne is the second half of the gate.
+        #
+        # NOT preceded by an unconditional install_all_managed() any more.
+        # That call wrote EVERY repo format into the install on every
+        # zone, named or not - and so failed the zone on one this run
+        # never reads. The preflight gate judges such a format "soft": on
+        # the normal Program Files install, which this account cannot
+        # write, it warns and lets the run start. The call then raised
+        # "No permission to write" for every zone in turn, each one after
+        # its previous output had been renamed into superseded/ (review
+        # 2026-10-02). What the run names is still verified, and repaired
+        # where the policy allows; what it does not name is the gate's to
+        # report.
         flightlog_format.assert_calibration_format_installed(
-            os.environ.get('RS_REGISTRATION_PARAMS')
-            or os.path.join(METADATA_DIR, 'RegistrationExportParams.xml'),
-            self.logger)
+            registration_export_params(), self.logger,
+            install_dir=install_dir, repair=repair_formats)
 
-        # RS_ALIGN_SCRIPT: test-cell override (calibration ladder
-        # 2026-08-08). A variant .bat with the SAME contract can be
-        # substituted without editing AlignZone.bat, which a live
-        # production run may hold open (cmd reads .bat by byte offset;
-        # a mid-run edit corrupts execution). Unset = production script.
-        align_script = os.environ.get('RS_ALIGN_SCRIPT') or 'AlignZone.bat'
         result = self.cli.run_batch_script(
-            align_script,
+            align_script(),
             [input_folder, output_folder, flight_log_path, flight_log_params_path,
              scene_name, str(min_component_size)],
             log_dir, display_output)
@@ -890,21 +1020,7 @@ class RealityScanAlignment(RSModule):
         texture_model = self.params['rs_model_texture'].get_value()
         simplify_model = self.params['rs_model_simplify'].get_value()
 
-        # Frame-aware template selection (2026-08-08, fixes the run2
-        # blocker): pinning the UTM template here made every LOCAL-frame
-        # campaign fail ensure_frame_match in __align_zone - the standard
-        # align path could not process local:1 priors at all. An explicit
-        # rs_flight_log_params wins; otherwise each zone's own flight-log
-        # name picks the template (zone tag -> UTM, untagged -> local),
-        # mirroring exactly the frame the downstream guard will enforce.
-        explicit_flp = None
-        if 'rs_flight_log_params' in self.params:
-            explicit_flp = self.params['rs_flight_log_params'].get_value() or None
-        if explicit_flp and not os.path.isfile(explicit_flp):
-            self.logger.error(
-                'rs_flight_log_params does not exist: %s - falling back to '
-                'frame-derived template selection', explicit_flp)
-            explicit_flp = None
+        explicit_flp = self.explicit_flight_log_params()
 
         def params_template_for(log_path):
             return flight_log_params_template(METADATA_DIR, log_path,
@@ -1076,6 +1192,16 @@ class RealityScanAlignment(RSModule):
                     item_display_output, min_component_size=min_comp)
                 output_data['Components'][zone_output_dir] = component_data
                 output_data['Scenes'][scene_path] = scene_data
+            except rs_preflight.PreflightError:
+                # NOT a zone failure to tally and walk past. The launcher
+                # gates again at launch (a params file edited, an install
+                # file reverted since preflight()), and what it refuses
+                # here it refuses for the next zone too - but only after
+                # __align_zone has moved THAT zone's previous exports
+                # aside to make room for a run that never starts. Stop at
+                # the first refusal; main.py reports it with the gate's
+                # exit code.
+                raise
             except Exception as e:
                 self.logger.error(f"Error aligning images: {e}")
                 # A raising zone must land in the tally as a FAILURE, not

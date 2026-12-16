@@ -59,8 +59,9 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
 from module_base.settings_store import SettingsStore, realityscan_env
 from modules import camera_registry
+from modules import rs_preflight
 from modules.realityscan_interface.realityscan_cli import (
-    RealityScanCLI, set_project_save_env)
+    METADATA_DIR, RealityScanCLI, set_project_save_env)
 
 # Parallel-developed bookkeeping modules (manifest contract schema 1;
 # twin/orphan analysis). Import-guarded so this driver runs - degraded
@@ -318,11 +319,23 @@ def exported_components(export_dir: str) -> dict[str, str]:
     return out
 
 
+def flight_log_reload_params(args: argparse.Namespace) -> str | None:
+    """The params XML GrowZone.bat re-imports the flight log with at every
+    step (RS_GROW_FLIGHT_LOG_PARAMS), or None when this run reloads no
+    flight log. One resolution for the preflight and for the environment
+    the workflow reads, so the gate verifies the file the run applies."""
+    if not args.flight_log:
+        return None
+    return os.path.abspath(
+        args.flight_log_params
+        or os.path.join(METADATA_DIR, 'FlightLogParamsLocal.xml'))
+
+
 # ----------------------------------------------------------------------
 # Driver
 # ----------------------------------------------------------------------
 
-def main() -> int:
+def drive() -> int:
     logging.basicConfig(level=logging.INFO)
     logger = logging.getLogger('grow_zone')
     settings = SettingsStore()
@@ -370,6 +383,24 @@ def main() -> int:
                         help='expedition_dive label for the RC_projects daily-save '
                              'schema (e.g. NA156_H2023)')
     args = parser.parse_args()
+
+    # Preflight BEFORE the prompts and before stage 1 copies the scene
+    # bundle (a multi-GB checkpoint): every pass below boots RealityScan
+    # on AlignmentParams and, with --flight_log, re-imports the log
+    # through a params file whose format GUID must exist in the install -
+    # a missing one does not fail the import, it silently drops columns
+    # (modules/flightlog_format.py). The environment handed to the gate
+    # is the one GrowZone.bat will see: RS_ALIGN_PARAMS as inherited,
+    # RS_GROW_FLIGHT_LOG_PARAMS as this run is about to set it.
+    # run_batch_script gates every pass again, from the memo. A refusal
+    # is PreflightError; main() turns it into the report and the gate's
+    # exit code.
+    gate_env = dict(os.environ)
+    reload_params = flight_log_reload_params(args)
+    if reload_params:
+        gate_env['RS_GROW_FLIGHT_LOG_PARAMS'] = reload_params
+    rs_preflight.gate('GrowZone.bat', mode='boot', env=gate_env,
+                      logger=logger)
 
     def ask(key, cli_value, fallback):
         # Promoted shared helper: unattended-safe prompt-with-default
@@ -422,11 +453,7 @@ def main() -> int:
             logger.error('--flight_log not found: %s', args.flight_log)
             return 1
         os.environ['RS_GROW_FLIGHT_LOG'] = os.path.abspath(args.flight_log)
-        params = args.flight_log_params or os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), 'modules',
-            'realityscan_interface', 'RS_CLI', 'Metadata',
-            'FlightLogParamsLocal.xml')
-        os.environ['RS_GROW_FLIGHT_LOG_PARAMS'] = os.path.abspath(params)
+        os.environ['RS_GROW_FLIGHT_LOG_PARAMS'] = reload_params
         logger.info('per-step flight-log reload: %s', args.flight_log)
     if args.lock_anchor:
         os.environ['RS_GROW_LOCK_ANCHOR'] = '1'
@@ -840,6 +867,36 @@ def main() -> int:
     logger.info('Next: cross-zone merge (merge_zones.py) over the final '
                 'component exports listed in the report')
     return 0
+
+
+def main() -> int:
+    """drive(), with a refused preflight turned into an exit code.
+
+    The gate refuses in two places: at the top of drive(), before the
+    prompts and the first checkpoint, and inside run_batch_script before
+    every pass - so also mid-run, when a params file was edited or an
+    install file reverted since the last pass. The pass it refused was
+    not started: the scene is as the last accepted pass (or rollback) left
+    it, its checkpoint is still in checkpoints/, and grow_report.json
+    holds every pass before it.
+
+    PreflightError is caught HERE and nowhere below, on purpose: turned
+    into a failed pass it would be rolled back and walked past, and the
+    next pass would be refused the same way. A refusal is an answer, not
+    a crash: the reason and the report are logged whole and the GATE's
+    exit code is returned (2 blocked, 3 RealityScan absent, 4 asked
+    wrongly) - never a traceback, never the 1 that means "a pass ran and
+    failed", and never 0 whatever the exception carries.
+    """
+    try:
+        return drive()
+    except rs_preflight.PreflightError as exc:
+        logging.getLogger('grow_zone').error(
+            '%s%s\nThe grow run STOPPED: the preflight gate refused, so '
+            'GrowZone.bat was NOT started for this pass. Fix what is named '
+            'above, then re-run.', exc,
+            '' if exc.report is None else '\n' + exc.report.text())
+        return exc.exit_code or rs_preflight.EXIT_BLOCKED
 
 
 if __name__ == '__main__':

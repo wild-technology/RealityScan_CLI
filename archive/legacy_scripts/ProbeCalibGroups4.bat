@@ -1,3 +1,20 @@
+:: ARCHIVED 2026-10-04 - owner answer 2026-10-04 ("yes": archive the other
+:: one-off scripts, HANDOFF 2026-10-03 decision 10).
+:: Probe round 4 (62617e3, 2026-08-08): -addImageWithCalibration through
+:: -execRSCMD, align, export. Results: FINDINGS [ON2026] 2026-08-08
+:: calibration-CLI probe results (-addImageWithCalibration works end to
+:: end: group echo 5/6, one solved focal per eye).
+:: Measured there: -setPriorCalibrationGroup / -setPriorLensGroup took no
+:: effect from the delegated CLI (contested since: decision D1, FINDINGS
+:: [RECON] 2026-09-03, still open - its re-run is a new probe through
+:: AlignZone.bat and RS_PRIOR_GROUPS_FILE; the group-echo and solved-focal
+:: oracle here is the pattern to reuse). It writes -exportXMP sidecars into
+:: its fixture tree, forbidden by hard rule 0 since 2026-08-16.
+:: Nothing called it and it had no rs_preflight.WORKFLOWS row (it cleared
+:: RS_WORKFLOW and gated base scope); the launch guard still refuses it
+:: by name.
+:: Everything below this header is the file as it left Scripts, byte for
+:: byte. FINDINGS 2026-10-04 [HARNESS].
 @echo off
 setlocal
 :: Probe round 4 (2026-08-08): cell C's exact mechanism on the fixture -
@@ -6,8 +23,12 @@ setlocal
 :: one solved focal, R eyes share another; groups echo in the export.
 ::   %1 rscmd file   %2 fixture image dir   %3 probe output dir
 
+:: A probe has no row in rs_preflight.WORKFLOWS: the preflight gate runs in
+:: base scope (install, install xmls, app settings), whatever name a shell
+:: or a launcher left in RS_WORKFLOW.
+set "RS_WORKFLOW="
 call "%~dp0SetVariables.bat"
-if errorlevel 1 exit /b 1
+if errorlevel 1 exit /b %errorlevel%
 set "ErrorsFile=%ErrorPath%\errors_%RS_INSTANCE%.txt"
 set "rscmd_file=%~1"
 set "probe_images=%~2"
@@ -16,7 +37,7 @@ if not exist "%probe_out%\v_addwithcalib" mkdir "%probe_out%\v_addwithcalib"
 set "StepLog=%probe_out%\steps4.log"
 echo probe4 start> "%StepLog%"
 
-call "%~dp0startRealityScan.bat"
+call "%~dp0startRealityScan.bat" gated
 if errorlevel 1 exit /b 1
 
 call :step newScene -newScene

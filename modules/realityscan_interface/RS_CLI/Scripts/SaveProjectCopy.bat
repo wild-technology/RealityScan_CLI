@@ -15,14 +15,17 @@ setlocal
 ::   %2 destination .rsproj path for the dated copy
 
 echo Reading default variables
+:: Names this script to the preflight gate SetVariables.bat ends with, and
+:: carries the gate's verdict out (2 blocked, 3 RealityScan absent, 4 usage).
+set "RS_WORKFLOW=%~nx0"
 call "%~dp0SetVariables.bat"
-if errorlevel 1 exit /b 1
+if errorlevel 1 exit /b %errorlevel%
 
 set "ResultsLog=%ErrorPath%\results_%RS_INSTANCE%.log"
 set "ErrorsFile=%ErrorPath%\errors_%RS_INSTANCE%.txt"
 
-if [%1] == [] ( echo ERROR: scene path required & exit /b 1 )
-if [%2] == [] ( echo ERROR: destination path required & exit /b 1 )
+if [%1] == [] ( echo ERROR: scene path required. Nothing was started. & echo   Usage:   %~nx0 "SCENE.rsproj" "DESTINATION_COPY.rsproj" & echo   Example: %~nx0 "D:\dive\final.rsproj" "D:\dive\RC_projects\final_20261006.rsproj" & exit /b 1 )
+if [%2] == [] ( echo ERROR: destination path required. Nothing was started. & echo   Usage:   %~nx0 "SCENE.rsproj" "DESTINATION_COPY.rsproj" & echo   Example: %~nx0 "D:\dive\final.rsproj" "D:\dive\RC_projects\final_20261006.rsproj" & exit /b 1 )
 set "scene_path=%~1"
 set "dest_path=%~2"
 
@@ -35,7 +38,7 @@ echo Scene: %scene_path%
 echo Dated copy: %dest_path%
 
 echo Starting RealityScan
-call "%~dp0startRealityScan.bat"
+call "%~dp0startRealityScan.bat" gated
 if errorlevel 1 exit /b 1
 
 echo Loading scene

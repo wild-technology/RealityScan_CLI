@@ -1,0 +1,39 @@
+<Configuration id="{4458CFAD-8119-4881-9A18-E8B5FFD57CA8}">
+  <!-- HIGH-POLY TEXTURE, AdaptiveTexelSize, 8K pages, at 4x image downscale
+       (txtImageDownscaleColor and txtImageDownscaleTexture 4): the variant
+       NA167 079, 089, 106 and 108 only textured with. Otherwise the same as
+       Texturing_AdaptiveTexel_8k.xml.
+
+       txtFillInUncoloredParts true to false on 2026-10-02: the owner's GUI
+       value (_gui_reference/texture_AdaptiveTexelSize.xml), owner decision
+       2026-10-02. The gate in modules/rs_preflight.py holds the defining
+       values (_gui_reference/manifest.xml).
+
+       unwrapLargeTriangleRemovalThr 238 is the owner's GUI value
+       (texture_AdaptiveTexelSize.xml) and stays: Nira says 250, and the
+       owner kept 238 and declined 250 at the
+       owner sign-off 2026-10-03 (FINDINGS 2026-10-03). -->
+  <entry key="txtImageDownscaleColor" value="4"/>
+  <entry key="txtMethod" value="MultiBand"/>
+  <entry key="MvsIgnoreCorrectColors" value="false"/>
+  <entry key="txtFillInUncoloredParts" value="false"/>
+  <entry key="unwrapGutter" value="2"/>
+  <entry key="unwrapMinTexResolution" value="2048"/>
+  <entry key="MvsDoCorrectColors" value="false"/>
+  <entry key="txtRecolorAfterTexturing" value="true"/>
+  <entry key="chartDefragment" value="true"/>
+  <entry key="colStyle" value="VisibilityBased"/>
+  <entry key="unwrapStyle" value="AdaptiveTexelSize"/>
+  <entry key="unwrapMinTexelSizeType" value="0"/>
+  <entry key="MvsGeometryTexturingDoHdr" value="false"/>
+  <entry key="txtFillInUntexturedParts" value="false"/>
+  <entry key="txtImageDownscaleTexture" value="4"/>
+  <entry key="txtStyle" value="VisibilityBased"/>
+  <entry key="ImageLayerForColoring" value="1"/>
+  <entry key="unwrapMaxTexelSizeType" value="0"/>
+  <entry key="ImageLayerForTexturing" value="1"/>
+  <entry key="txtImportDefaultTexResolution" value="8192"/>
+  <entry key="unwrapMaxTexResolution" value="8192"/>
+  <entry key="unwrapLargeTriangleRemovalThr" value="238"/>
+  <entry key="unwrapMethod" value="Geometric"/>
+</Configuration>

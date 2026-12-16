@@ -1,0 +1,100 @@
+<Configuration>
+  <!-- CESIUM MESH PROFILE: OBJ, coordinate type 2 (Shifted project output),
+       ONE file. Cesium ion takes a single OBJ, and publish_cesium.py places
+       it from the offset in its .rsInfo (cesium_placement
+       PLACEABLE_MESH_PRESET; export_oracle MESH_PRESET). run_decimate.py
+       exports with it unless the campaign is deliberately local.
+
+       The same profile as ModelExportParamsOBJ_NiraParts.xml except that it
+       is not saved by parts.
+
+       Every key of the owner's GUI export of the OBJ dialog
+       (_gui_reference/export_OBJ.xml, all 49 - a params file governs only
+       the keys it names, the rest keep whatever the instance holds), with
+       the GUI's values except these, each fixed by the export-frame probe
+       (FINDINGS 2026-10-02, NA167 H2075):
+         MvsExportRotationX/Y -90.0 to 0.0, and
+         MvsExportTransformationPreset Unity, Unreal to Custom: under type 2
+           a rotation permutes the offset matrix and writes vertices of
+           ~9.7 M magnitude. A shifted mesh must not be rotated. Forced by
+           the probe; a deviation from the owner's GUI export, accepted at
+           the owner sign-off 2026-10-03 (FINDINGS 2026-10-03).
+         MvsMeshExportTexturing_Unwrap_0 on to false: the unwrap pages (echo
+           layer type 5) are dead weight in an upload. A deviation from the
+           owner's GUI export, accepted at the
+           owner sign-off 2026-10-03 (FINDINGS 2026-10-03).
+         MvsMeshExportTileType 2 to 0: 2 writes UDIM names
+           (*_diffuse.1001.jpg), 0 writes *_u1_v1_*. A deviation from the
+           owner's GUI export, accepted at the
+           owner sign-off 2026-10-03 (FINDINGS 2026-10-03).
+         MvsMeshExportByParts true to false: one OBJ for Cesium.
+       Kept from the GUI export, and why each matters here:
+         MvsExportcoordinatesystemtype 2 (Shifted project output): vertices
+           centred, the offset recorded in the .rsInfo as a <transformToModel>
+           ELEMENT, 1 0 0 E 0 1 0 N 0 0 1 Z 0 0 0 1 (row-major, translation in
+           the last column). One offset per COMPONENT: every model, part,
+           mesh and point cloud of a component shares it.
+         MvsMeshExportInfoFile true: the .rsInfo is the only record of that
+           offset, and of what the export did (modules/export_oracle.py).
+         MvsMeshExportNumberFormat 2: 6 decimals around the centred origin.
+           2 and 3 write 6 decimals, 5 a full double, 6 exponent notation;
+           the echo is numberAsciiFormatting. 2 is the owner's GUI value,
+           accepted as Nira's Decimal 6 (trimmed) at the
+           owner sign-off 2026-10-03 (FINDINGS 2026-10-03).
+         MvsMeshExportNormals false, MvsMeshExportTexturing_Normal_0 false,
+           MvsMeshExportColors false, colour layer on as jpg (echo layer type
+           1): no normals, no normal maps, no vertex colours, JPG - Nira's
+           guidance, and nothing Unreal or Cesium needs.
+       Export only with the project and output coordinate system pinned to
+       the site CRS (RS_PROJECT_CRS). The gate in modules/rs_preflight.py
+       rewrites any drifted defining value (_gui_reference/manifest.xml). -->
+  <entry key="ModelExportFormatVersion" value="0"/>
+  <entry key="MvsMeshExportTexturingAllowed" value="-1"/>
+  <entry key="MvsMeshExportCamerasAsModelPart" value="false"/>
+  <entry key="MvsExportScaleZ" value="1.0"/>
+  <entry key="MvsExportIsGeoreferenced" value="0x1"/>
+  <entry key="MvsExportIsModelCoordinates" value="0"/>
+  <entry key="MvsMeshExportTexturing_Normal_0" value="false"/>
+  <entry key="MvsExportScaleY" value="1.0"/>
+  <entry key="MvsMeshExportTileType" value="0"/>
+  <entry key="MvsMeshExportNormals" value="false"/>
+  <entry key="MvsMeshExportColorsAllowed" value="-1"/>
+  <entry key="MvsExportScaleX" value="1.0"/>
+  <entry key="MvsMeshExportTexAlpha" value="false"/>
+  <entry key="MvsExportcoordinatesystemtype" value="2"/>
+  <entry key="MvsExportRandomPartColor" value="false"/>
+  <entry key="MvsMeshExportTexImgFormat_Color8_0" value="jpg"/>
+  <entry key="MvsMeshExportNormalsAllowed" value="-1"/>
+  <entry key="MvsMeshExportTexPixFormat_Color8_0" value="24bppBGR"/>
+  <entry key="MvsExportMoveZ" value="0.0"/>
+  <entry key="MvsMeshExportNumberFormatAllowed" value="-1"/>
+  <entry key="MvsMeshExportCamerasVisible" value="-1"/>
+  <entry key="MvsExportMoveX" value="0.0"/>
+  <entry key="MvsExportNormalRange" value="ZeroToOne"/>
+  <entry key="MvsExportMoveY" value="0.0"/>
+  <entry key="MvsMeshExportInfoFile" value="true"/>
+  <entry key="MvsMeshExportByParts" value="false"/>
+  <entry key="MvsMeshExportTexturing_Unwrap_0" value="false"/>
+  <entry key="MvsMeshExportClassificationAllowed" value="0"/>
+  <entry key="MvsMeshExportTexImgFormat_Unwrap_0" value="jpg"/>
+  <entry key="MvsMeshExportNumberFormat" value="2"/>
+  <entry key="MvsMeshExportByPartsAllowed" value="-1"/>
+  <entry key="MvsMeshExportTexturing_Color8_0" value="-1"/>
+  <entry key="MvsExportRotationY" value="0.0"/>
+  <entry key="MvsMeshExportMaterialsAllowed" value="0"/>
+  <entry key="MvsMeshExportTexPixFormat_Unwrap_0" value="24bppBGR"/>
+  <entry key="MvsExportNormalFlipZ" value="false"/>
+  <entry key="MvsExportRotationX" value="0.0"/>
+  <entry key="MvsExportNormalFlipY" value="true"/>
+  <entry key="MvsExportNormalSpace" value="Mikktspace"/>
+  <entry key="MvsMeshExportColors" value="false"/>
+  <entry key="MvsMeshExportCamerasAllowed" value="0"/>
+  <entry key="MvsExportNormalFlipX" value="false"/>
+  <entry key="MvsExportRotationZ" value="0.0"/>
+  <entry key="MvsExportTransformationPreset" value="Custom"/>
+  <entry key="MvsMeshExportFileTypeSelectionDisplay" value="0"/>
+  <entry key="MvsMeshExportShowTileType" value="-1"/>
+  <entry key="MvsMeshExportTexOneFile" value="0"/>
+  <entry key="MvsMeshExportEmbeddTxrsAllowed" value="0"/>
+  <entry key="MvsMeshExportTexturing" value="-1"/>
+</Configuration>

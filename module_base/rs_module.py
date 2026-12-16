@@ -50,6 +50,32 @@ class RSModule(abc.ABC):
         """
         ...
 
+    def preflight(self) -> None:
+        """
+        Optional hook: refuse the WHOLE chain before any module has run.
+
+        main.py calls this on every enabled module, after set_params() and
+        before the first validate_parameters()/run(). A chain is
+        extract -> georeference -> preprocess -> batch -> align, hours
+        apart, and each module used to find out what it depends on only
+        when its own turn came - so a params file RealityScan would read
+        wrongly (the NA167 exports went out in local coordinates,
+        2026-10-01, exit code 0) or a missing install surfaced at stage
+        five, after the four stages before it had been paid for.
+
+        Default: nothing to check. A module that never runs RealityScan
+        keeps this. One that does overrides it and calls
+        modules.rs_preflight.gate() for the workflows it will launch, with
+        the params it will pass; a refusal is the PreflightError the gate
+        raises, left to propagate - main.py prints the report and exits
+        with the gate's exit code. Never catch it here.
+
+        Keep it cheap and side-effect free beyond what the gate itself
+        repairs: no RealityScan launch, no prompts, no output folders.
+        Parameter values are NOT validated yet when this runs, so read
+        them defensively.
+        """
+
     def finish(self) -> None:
         """
         Optional hook after run() completes; closes any open loading bars.

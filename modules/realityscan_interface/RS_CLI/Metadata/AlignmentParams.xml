@@ -1,6 +1,42 @@
 <Configuration id="{E377B69D-FB4B-4833-9CBE-FF747B7AF6D9}">
-  <entry key="s237l" value="0.5"/>
+  <!-- PRIOR ACCURACIES. Owner decision 2026-10-03: loosen them, under the
+       owner's policy to always err on the side of conservative for
+       accuracies with RealityScan - a stated accuracy is never TIGHTER than
+       the evidence supports. Each accuracy below is the LARGER of
+       (a) RealityScan's documented default for its slot (Help,
+       tutorials/setkeyvaluetable) and (b) the loosest per-image accuracy
+       this pipeline's flight-log writers state for that slot
+       (modules/georeference/georeference_images.py PRIOR_ACCURACY_DEFAULTS
+       and MOUNTS, shared by geoall.py). Why the larger: the flight log's
+       per-image accuracies (FlightLogParams.xml ifUsePosAcc and ifUseOriAcc
+       true) are the ones in force for every image whose row states them
+       (Help, appbasics/camerasettings_priors, Accuracy settings source;
+       that the import sets them per image is INFERRED, rs-reference 07
+       sec. 2.6 and 6.2), so a global reaches only an image whose row
+       states none - a foreign or hand-made log, or an import that
+       dropped the accuracy columns, which happened twice before 2026-08-16.
+       For such an image there is no evidence of anything tighter, and no
+       image is then claimed tighter than its own row would claim. Until
+       2026-10-03 camera prior X/Y/Z were 5 / 5 / 0.5 m, yaw/pitch/roll 10,
+       and s254l 0.001: tighter than both. The s2NNl slot mapping is
+       INFERRED (rs-reference 03 sec. 4.4). Pinned by
+       testing/test_alignment_accuracies.py; FINDINGS 2026-10-03, prior
+       accuracies loosened. No double quote and no double hyphen in these
+       comments: the align loops read this file with cmd. -->
+  <!-- Camera prior Z accuracy (s237l), metres: 20.0, RealityScan's default.
+       The writers state 1.0 m on every row (PRIOR_ACCURACY_DEFAULTS alt; all
+       22,735 rows of the NA167 log say 1.0), and that per-image value stays
+       in force for those images whatever this says. The 1.0 m evidence (the
+       bow 2x2, rs-reference 07 sec. 6.3) is about rows of ROV nav, not about
+       a row that states nothing, so 1.0 here would claim more than is known.
+       20.0 is also never tighter than a run that raises the writers alt
+       accuracy knob. Was 0.5. -->
+  <entry key="s237l" value="20.0"/>
   <entry key="sfmFeatureDetectionQuality" value="RealityScan.FeatureDetector.RSa1"/>
+  <!-- Control point X/Y/Z accuracy (s251l, s252l, s253l), metres: 0.05 /
+       0.05 / 0.1, RealityScan's defaults, unchanged. No control point has
+       ever been imported through this pipeline (rs-reference 07 sec. 3.3),
+       so there is no evidence for any other value. -->
   <entry key="s251l" value="0.05"/>
   <entry key="sfmMaxFeaturesPerImage" value="0x61a8"/>
   <entry key="sfmForceComponentRematch" value="false"/>
@@ -14,13 +50,23 @@
        Division is universal and is what ships. See
        docs/settings-evaluation-2026-07.md. -->
   <entry key="sfmDistortionModel" value="Division"/>
-  <entry key="sfmCameraPriorAccuracyRoll" value="10.0"/>
+  <!-- Camera prior roll accuracy, degrees: 15.0. The writers state 15 deg
+       roll on every row (PRIOR_ACCURACY_DEFAULTS roll), the owner decision
+       of 2026-07-26 keeps orientation priors at a conservative 15 deg
+       (rs-reference 07 sec. 6.4: 5 deg fragments, 15 deg gains), and
+       RealityScan's default of 10.0 is tighter than both. Was 10.0. -->
+  <entry key="sfmCameraPriorAccuracyRoll" value="15.0"/>
   <entry key="sfmMaxFeatureReprojectionError" value="1.29999995"/>
   <entry key="sfmMaxFeaturesPerMpx" value="0x36b0"/>
   <entry key="sfmGPUAcceleration" value="true"/>
   <entry key="sfmBackgroundDetectThreadPriority" value="Low"/>
   <entry key="sfmCameraPriorWeightOrientation" value="10.0"/>
-  <entry key="s236l" value="5.0"/>
+  <!-- Camera prior Y accuracy (s236l), metres: 10.0, RealityScan's default
+       and the writers per-image 10 m (PRIOR_ACCURACY_DEFAULTS pos_xy; every
+       row of the NA167 log). Tight position priors fragmented the bow
+       fixture and moved its scale away from truth (1/1/0.1 against 10/10/1,
+       rs-reference 07 sec. 6.3). Was 5.0. -->
+  <entry key="s236l" value="10.0"/>
   <entry key="sfmEnableCameraPrior" value="true"/>
   <entry key="lisPreferImagesAsFeatureSource" value="false"/>
   <entry key="sfmCameraPriorWeight" value="10.0"/>
@@ -34,15 +80,29 @@
   <entry key="sfmImageDownscaleFactorDraftMode" value="2"/>
   <entry key="sfmMergeGeoreferencedComponents" value="false"/>
   <entry key="s252l" value="0.05"/>
-  <entry key="sfmCameraPriorAccuracyPitch" value="10.0"/>
+  <!-- Camera prior pitch accuracy, degrees: 30.0, the loosest per-image pitch
+       accuracy the writers state (MOUNTS zeuss p_acc 30, and an unmeasured
+       mount takes ASSUMED_MOUNT_DEFAULTS p_acc 30; every other mount states
+       15), so an image that falls back to this global is never claimed
+       tighter than its own camera would be. RealityScan's default of 10.0 is
+       tighter. Was 10.0. -->
+  <entry key="sfmCameraPriorAccuracyPitch" value="30.0"/>
   <entry key="sfmFinalModelOptimizationDraftMode" value="false"/>
-  <entry key="sfmCameraPriorAccuracyYaw" value="10.0"/>
+  <!-- Camera prior yaw accuracy, degrees: 15.0, as roll above (the writers
+       PRIOR_ACCURACY_DEFAULTS yaw; owner decision 2026-07-26). Was 10.0. -->
+  <entry key="sfmCameraPriorAccuracyYaw" value="15.0"/>
   <entry key="sfmImagesOverlapDraftMode" value="Medium"/>
   <entry key="sfmBackgroundDetectFeatures" value="false"/>
   <entry key="sfmImageDownscaleFactor" value="1"/>
-  <entry key="s235l" value="5.0"/>
+  <!-- Camera prior X accuracy (s235l), metres: 10.0, as Y above (s236l). Was
+       5.0. -->
+  <entry key="s235l" value="10.0"/>
   <entry key="s253l" value="0.1"/>
   <entry key="sfmAutoReconRegionAfterAlignment" value="false"/>
   <entry key="sfmEnableAutoSuggestions" value="true"/>
-  <entry key="s254l" value="0.001"/>
+  <!-- Defined distance accuracy (s254l): 0.1, RealityScan's default. No
+       distance constraint has ever been defined through this pipeline
+       (rs-reference 07 sec. 3.3), so there is no evidence for any other
+       value. Was 0.001. -->
+  <entry key="s254l" value="0.1"/>
 </Configuration>
