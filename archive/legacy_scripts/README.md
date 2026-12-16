@@ -47,8 +47,9 @@ in Scripts are listed below the table.
 | `ProbeExportSettings.bat` | Dumped `-exportGlobalSettings` to learn key names (62617e3); answered no in the same FINDINGS entry: the output is a binary `.rsconfig` (TBES header). |
 | `ProbeFlightlog5.bat`, `ProbeFlightlog6.bat` | The flight-log probes P1/P3/P4 and P1b (f57855c, 2026-08-08): row matching by full path vs basename, random-GUID params import, re-import + `-update`. Settled in `docs/FLIGHTLOG_ARCHITECTURE.md` sec. 5b and FINDINGS 2026-08-08. Both run `-exportXMP` into their fixture copies. |
 | `AlignImagesFromFolder.bat` | The pre-consolidation align-and-model workflow, DEPRECATED since 2026-07-23 and kept only for `testing/run_zone9_tests.py` (now in `../campaign_drivers/` with `run_tests.bat` and `preprocess_variants.py`). Runs `-exportXMPForSelectedComponent` (poses beside the images, hard rule 0). With its row gone, `SimplifyAutomationParams.xml` has no reader; it stays in Metadata (manifest rows pin it). |
-Two files of the same survey stay in Scripts, as the question the owner
-answered says (a third, `ComputeModel.bat`, was archived 2026-10-06, below):
+Two files of the same survey were kept out of this folder, as the question
+the owner answered says (a third, `ComputeModel.bat`, was archived
+2026-10-06, below):
 
 - `FlushCache.bat` - listed under "Keep for now". It is a generic hand-run
   tool (the sanctioned headless flush, FINDINGS `[ON2026] 2026-08-09`), one
@@ -56,13 +57,12 @@ answered says (a third, `ComputeModel.bat`, was archived 2026-10-06, below):
   still open.
 - `GenerateModel.bat.before-7pass-adaptive` - the owner's untracked backup
   (2026-09-23) of the 2026-09-10 recipe. The question said to remove it
-  from Scripts once the 7-pass recipe is committed; that condition is met
-  as of 2026-12-16, and whether to remove it is an open owner question.
-  Until the owner answers, the file stays where the owner put it, byte for
-  byte.
+  from Scripts once the 7-pass recipe is committed; the recipe was
+  committed, and on 2026-12-16 the owner confirmed and the file was
+  deleted (not archived here). Copies are kept outside the repository.
   (It was moved here with a header in the same pass and put back on review
-  the same day; `testing/test_rs_preflight.py` now holds it in Scripts with
-  the owner's bytes.)
+  the same day; `testing/test_rs_preflight.py` now holds it out of both
+  Scripts and this folder.)
 
 FINDINGS 2026-10-04 [HARNESS], review entry.
 

@@ -2763,28 +2763,19 @@ def test_an_archived_campaign_driver_is_gone_from_the_live_tree(name, date):
 
 
 _OWNER_BACKUP = 'GenerateModel.bat.before-7pass-adaptive'
-# sha256 of the owner's file as it stood in Scripts on 2026-10-04 (equal to
-# the <NA167>/_run/preflight_work/baseline_2026-10-02/untracked/ copy).
-_OWNER_BACKUP_SHA256 = ('8ad43be69aaccd9ffa98b83eda8a9fd9'
-                        '6779a9b748975ea985c3c2ba60da712d')
 
 
-def test_the_owners_generatemodel_backup_stays_where_the_owner_left_it():
-    """Scripts/GenerateModel.bat.before-7pass-adaptive is the owner's
-    untracked backup (2026-09-23) of the 2026-09-10 recipe: git cannot
-    restore it. The question the owner said "yes" to (HANDOFF 2026-10-03
-    decision 10) said to remove it from Scripts ONCE the 7-pass recipe is
-    committed. The recipe is not committed, so the file stays where the
-    owner put it, byte for byte, and no copy with a header stands in for
-    it (one was moved into archive/legacy_scripts/ in the 2026-10-04 pass
-    and put back on review the same day). Carrying out the owner's wording
-    once the recipe is committed is a change to this test."""
+def test_the_owners_generatemodel_backup_is_gone_from_scripts():
+    """Scripts/GenerateModel.bat.before-7pass-adaptive was the owner's
+    untracked backup (2026-09-23) of the 2026-09-10 recipe. HANDOFF
+    2026-10-03 decision 10 said to remove it from Scripts once the 7-pass
+    recipe is committed; the recipe was committed and the owner confirmed
+    the removal on 2026-12-16. Copies stay outside the repository (the
+    NA167 preflight baseline and the 2026-12-16 backup). It must not come
+    back into Scripts, be archived with a header, or be a workflow."""
+    assert not os.path.exists(os.path.join(SCRIPTS, _OWNER_BACKUP))
     assert not os.path.exists(os.path.join(REPO, _LEGACY, _OWNER_BACKUP))
     assert _OWNER_BACKUP not in SHIPPED_WORKFLOWS
-    with open(os.path.join(SCRIPTS, _OWNER_BACKUP), 'rb') as handle:
-        data = handle.read()
-    assert hashlib.sha256(data).hexdigest() == _OWNER_BACKUP_SHA256, (
-        'the owner backup is not the file the owner left')
 
 
 _COUNT_WORDS = ('No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven',

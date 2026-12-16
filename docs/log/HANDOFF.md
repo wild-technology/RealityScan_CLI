@@ -16,9 +16,12 @@
     (`refs/pull/1/head`, `refs/pull/2/head`) and the PR description edit history; only GitHub
     Support can purge those. The same old history also lives in the frozen predecessor repo
     `wild-technology/RC_Main`.
-- Note for the open owner question on `GenerateModel.bat.before-7pass-adaptive` below:
-  `test_rs_preflight.py` pins that untracked file byte for byte, so a FRESH CLONE fails that one
-  test until the backup is removed and the test is changed to assert its absence.
+- `RS_CLI/Scripts/GenerateModel.bat.before-7pass-adaptive` (owner backup, untracked,
+  2026-09-23) was DELETED on 2026-12-16 at the owner's word: decision 10 of 2026-10-03 said to
+  remove it once the 7-pass recipe is committed, and it is. `test_rs_preflight.py` now asserts
+  it is absent from Scripts and from `archive/legacy_scripts/`, so a fresh clone passes. Copies
+  remain in `dirty-tree.tar` of the 2026-12-16 backup and in the NA167 preflight baseline
+  (`<NA167>/_run/preflight_work/baseline_2026-10-02/untracked/`).
 - Local work through 2026-12-09 is committed, in 6 commits: archive, pipeline, rig, wildscan,
   docs, logs. Nothing from that period is left uncommitted.
 - The December model recipe is committed: `GenerateModel.bat` step 7 simplifies in 70 % passes
@@ -67,10 +70,6 @@
   OWNER QUESTION: what are those three runs (own GUI/CLI work outside the pipeline record?),
   and does anything need resuming? Is `Errors/instance1/` yours? Until answered, do not touch
   those instances, their markers or that directory.
-- OWNER QUESTION: `RS_CLI/Scripts/GenerateModel.bat.before-7pass-adaptive` (owner backup,
-  untracked, 2026-09-23). Decision 10 of 2026-10-03 said to remove it once the 7-pass recipe
-  is committed (FINDINGS 2026-10-04 [HARNESS]); that condition is now met. Remove it, or keep
-  it outside the repository? Until answered, leave it in place and never stage it.
 
 ## 2026-10-07 11:10 - NA167 EXPORT COMPLETE AND READY TO PUBLISH (61/61, 244/244 relabelled); OOM crash recovery + las_clean built; main pulled; diff reviewed
 
@@ -469,8 +468,7 @@ and this integration.
    `run_on2026_run3/union/wreck.py`; `run_on2026_run2.py` (after `test_feature_merge.py` stops
    importing it); `probe_cesium_depth.py`. Keep for now: `ComputeModel.bat`, `FlushCache.bat`.
    Remove `Scripts/GenerateModel.bat.before-7pass-adaptive` once the 7-pass recipe is committed.
-   (2026-12-16: the recipe is committed and the backup is still in Scripts; whether to remove it
-   now is an open owner question.)
+   (2026-12-16: the recipe is committed; the owner confirmed and the backup was deleted.)
    **ANSWERED 2026-10-04: "yes" - DONE (2026-10-04 section above; FINDINGS 2026-10-04
    [HARNESS]):** every file named here archived; `ComputeModel.bat` and `FlushCache.bat` kept;
    the backup stays in Scripts (the 7-pass recipe is still uncommitted). (ComputeModel and the

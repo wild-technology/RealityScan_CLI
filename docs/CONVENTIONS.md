@@ -73,8 +73,8 @@ Applies to `RS_CLI/Scripts`, `RS_CLI/Errors` and `RS_CLI/Metadata`.
   met condition or anyone's reading of one is a question for the owner,
   not a go. Scripts holds the ten production scripts and
   `ProbeExportFrames.bat`; the owner's untracked
-  `GenerateModel.bat.before-7pass-adaptive` stays beside them until the
-  owner says otherwise. [archive/legacy_scripts/README.md; FINDINGS
+  `GenerateModel.bat.before-7pass-adaptive` was removed on 2026-12-16 at
+  the owner's word and must not return. [archive/legacy_scripts/README.md; FINDINGS
   2026-10-03, 2026-10-04 and 2026-10-06 [HARNESS]]
 - **Export presets are probe-proven and test-pinned.** No preset carries
   `MvsExportcoordinatesystemtype=3`; the deliverable meshes and dense PLY

@@ -244,11 +244,10 @@ Grep this file; do not read it through.
     out of Scripts. `ComputeModel` (the mesh-only
     front half of the ON2026 per-feature chain; the one script with
     `RS_MESH_DETAIL=normal`) followed on 2026-10-06 (owner "Accept all
-    three open"; FINDINGS 2026-10-06 [HARNESS]). Not archived: the owner's
-    untracked `GenerateModel.bat.before-7pass-adaptive` backup, which stays
-    in Scripts until the owner says otherwise (its condition, "once the
-    7-pass recipe is committed", is met as of 2026-12-16 and is an open owner
-    question).
+    three open"; FINDINGS 2026-10-06 [HARNESS]). Not archived but removed:
+    the owner's untracked `GenerateModel.bat.before-7pass-adaptive` backup,
+    deleted from Scripts on 2026-12-16 once the 7-pass recipe was committed
+    (owner's yes; copies kept outside the repository).
   - **`ModelToFinal` is the one exception to the `:run` boot pattern.** It
     finishes a mesh that ALREADY exists (texture → simplify → unwrap →
     reproject → export → save) and **attaches** to a running instance
