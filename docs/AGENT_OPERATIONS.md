@@ -100,6 +100,16 @@ inferred/persisted locations silently crossed campaigns.]
   the driver log, memory, and disk BEFORE launch; a monitor's liveness is
   itself tested. [C-20260802-01: 319.5 GB commit OOM after 19 unattended
   hours; "silence is not success".]
+- The export driver (`modules/export_deliverables.py`) guarantees, on an
+  out-of-memory crash (result 2147942414 / 0x8007000E, or commit >= 95 %
+  of the limit in the trace): partial components moved aside to
+  `<exports>/_partial_*` (never deleted), exit 8 with no retry if nothing
+  finished, else the instance verified gone, its cache emptied and ONE
+  chunked retry (`--oom-chunk`, default 16), the crashed run's components
+  relabelled and verified, and on a second OOM exit 9 with a resume
+  command - every step in `<exports>/export_recovery.json`
+  (`--no-oom-retry` turns it off). [Owner decision 2026-10-07; FINDINGS
+  2026-10-07 [EXPORT].]
 - Killing a driver does NOT cancel RealityScan work — verify the whole
   process tree when stopping anything (see PRODUCT_READINESS must-fix 8
   until fixed in code).
@@ -110,6 +120,13 @@ inferred/persisted locations silently crossed campaigns.]
   align_inputs.json fingerprints; a components tree without a fingerprint
   matching the current nav is NOT "done". [Two-frames incident,
   C-20260805-01.]
+- Every export names its frame: the dive's CRS (`--crs`, a zone-tagged
+  `--flight-log`, or `RS_PROJECT_CRS`) or an explicit `--local-frame`,
+  and a local export is never a deliverable. A `wrong-hemisphere`
+  refusal whose cause is `import` (the alignment was georeferenced in the
+  other hemisphere) is an owner decision - relabel or re-georeference -
+  and re-exporting reproduces it. [NA167 H2075 local-frame exports
+  2026-10-01; FINDINGS 2026-10-02, southern-hemisphere entry.]
 - Every science-relevant argument explicit on every invocation — no
   rs_settings.json inheritance in unattended runs. [Stored-merge-options
   incident, final review 2026-07-29.]
@@ -126,6 +143,57 @@ user owns; modifying app-global settings (RealityScan persists them
 across sessions — appProcessAction etc. leak into the user's GUI
 [2026-08-04]); flipping any owner gate; raising a safety ceiling
 (--max_scene_cameras) beyond its measured envelope.
+
+**Sanctioned repairs - NOT on this list.** The owner ruled the
+RealityScan preflight's repair policy "auto-fix everything" on 2026-10-02
+(plan of 2026-10-02, "Owner decisions"; `REPAIR_POLICY = 'auto'` in
+`modules/rs_preflight.py`). What the gate repairs under that policy is
+the owner's standing decision, carried out by the launchers, and needs no
+per-run approval from the agent:
+- the five app pins in `Metadata/AppSettingsPins.xml`
+  (`appAutoSaveMode=false`, `appQuitOnError=false`,
+  `appProcessActionTime=0`, `appProcessAction=ExecuteProgram`,
+  `appIncSubdirs=true`), applied with `-set` on boot, on a reused
+  instance and on attach, each change logged. They are app-global and
+  persist into the owner's next GUI session; the ruling accepts that
+  (plan, "Risks").
+- the install-xml repair: a missing or stale repo format spliced into the
+  install's `flightlogs.xml` / `calibration.xml` (one-time `.bak`; a
+  stock format is never rewritten).
+- a drifted manifest value, frame or BOM rewritten in a Metadata params
+  file (one-time `.xml.bak`, gitignored). The repaired file is a tracked
+  change: it shows in `git status` and is accounted for at handoff.
+
+`RS_PREFLIGHT_REPAIR=hybrid` (files repaired, pins kept off a reused or
+attached instance) and `refuse` (no file repaired: a drift or a format
+the run needs is a BLOCK, a format it does not name a WARN, a differing
+pin on a reused or attached instance a BLOCK) are the cautious modes, and
+the choice is the owner's: when a run will attach to an instance the
+owner works in, say so and let the owner pick before it starts. Neither
+keeps the pins off a BOOTED instance - a boot gets all five under every
+policy (`rs_preflight.pins_applied`).
+
+Still on the list: an app-global setting outside that file (adding a pin
+to it included), any raw registry write, `--replace GUID` (vouching that
+an installed format is the repo's own), running
+`python -m modules.rs_preflight --fix` while the owner has set `hybrid`
+or `refuse` (it forces `auto`), and the elevated command a repair prints
+when the install needs Administrator rights - hand it to the owner.
+
+**The gate is not the agent's to bypass.** `RS_PREFLIGHT=off` is an owner
+switch: it verifies nothing - not the install, not the params files, not
+the formats, not the app settings. An agent never sets it, never sets
+`RS_PREFLIGHT_DONE` (it is honoured only while a live launcher's token
+backs it, so a hand-set value changes nothing anyway), and never changes
+`RS_PREFLIGHT_REPAIR` on its own. A preflight BLOCK - a
+`preflight [BLOCK]` line from `wildscan.plan --validate`, a stage driver
+exiting 2, 3 or 4 (every driver's argparse, and main.py's, also exits 2
+on a rejected command line - that prints usage, not a report, so read
+the log before calling a 2 a refusal), `python -m modules.rs_preflight
+--check` - is stop-and-report, like a `blocked` verify verdict: quote the
+line (it ends with what to do), and make the fix with the owner. Export
+presets are probe-proven and test-pinned (`.agent/rules/rs-scripts.md`);
+editing one to make a BLOCK go away is not a fix.
 
 ## 7. Hard enforcement (recommended per campaign, beyond instructions)
 
@@ -146,8 +214,9 @@ since paths are per-machine; the charter records where it lives.
 ## Working practices for any session
 
 Moved verbatim from CONTRIBUTING.md on 2026-09-03 (CONTRIBUTING.md diet, roadmap Phase
-1). These apply regardless of task — driving or not. They exist because
-each was learned the expensive way.
+1); one owner policy added 2026-10-03, marked so. These apply regardless
+of task — driving or not. They exist because each was learned the
+expensive way.
 
 - **Verify by census, never by exit status.** RealityScan exits SUCCESS
   while doing nothing — merges that do not fuse, settings that never
@@ -175,6 +244,37 @@ each was learned the expensive way.
 - **One variable per iteration.** Escalation ladders change exactly one
   thing per attempt with per-attempt evidence. A re-align that changed
   several things at once cannot attribute its result to any of them.
+- **Err on the side of conservative for accuracies** (added 2026-10-03).
+  The owner's words, given in reply to "Port AlignZone's loop?" (HANDOFF
+  2026-10-02 decision 5): "We always want to err on the side of
+  conservative for accuracies with RealityScan; recommendation accepted."
+  Every align applies the accuracies the reviewed params file names
+  (`Metadata/AlignmentParams.xml`, all seven `s2NNl` ids included), never
+  whatever an instance was left holding (the 2026-10-03 port of AlignZone's
+  all-keys loop to every align script). The DIRECTION was ruled by the
+  owner the same day ("Should I loosen the prior accuracies? Yes", asked
+  about the alignment file's camera-prior accuracies under "conservative =
+  never claim tighter than we know"; HANDOFF 2026-10-03 decision 2):
+  conservative means a LARGER value - **a stated accuracy is never tighter
+  than the evidence supports or an owner decision.** In practice: (1) a
+  global in `AlignmentParams.xml` is the larger of RealityScan's documented
+  default for its slot and the loosest per-image accuracy the flight-log
+  writers state for it (it reaches only rows that state none); (2) a
+  per-image writer value is never tighter than an owner decision THAT
+  COVERS IT - read the decision's own text for what it names (the
+  2026-07-26 orientation decision, 15 deg, names the WCA P/C pitch and
+  every yaw/roll; it does not name the legacy camupper/cammid/camlower
+  pitch rows, 10 / 10 / 5 until the owner raised them to 15 on 2026-10-06,
+  HANDOFF 2026-10-03 decision 9); (3) where a writer value is tighter than the evidence but no
+  owner decision covers it, an agent lists it for the owner and changes
+  nothing - an owner answer about one file does not extend to another; (4)
+  an accuracy is tightened only on evidence - a cell that measured it -
+  recorded in FINDINGS first. Every accuracy carries its reason beside the value (an
+  XML comment in the params file) and a test that fails if it tightens
+  (`testing/test_alignment_accuracies.py`). Values, the evidence table, why
+  Z is the 20 m default and not the writers' 1.0 m, and the two [INFERRED]
+  links (slot mapping, per-image precedence): rs-reference 07 sec. 3.2.
+  [FINDINGS 2026-10-03, owner decisions; prior accuracies loosened]
 - **Checkpoint before mutating, and rehearse the restore.** A loop without
   a tested rollback is a ratchet toward corruption.
 - **Prefer the mini fixture.** No workflow change touches production data
@@ -229,18 +329,25 @@ rule traces to a recorded incident.
    budget declaration and liveness-tested monitors BEFORE launch.
 7. **Frames and fingerprints**: honor FRAME_WARNING markers and
    align_inputs.json; never mix coordinate frames; components without a
-   current-nav fingerprint are not "done".
+   current-nav fingerprint are not "done". Every export carries the
+   dive's CRS or an explicit `--local-frame`, never neither (sec. 5).
 8. **Every science argument explicit** — no rs_settings inheritance
    unattended (`RS_NO_SETTINGS_INHERITANCE=1` makes the store refuse it).
    Plan with `py -3.13 -m wildscan.plan --charter <charter> --validate`
    rather than hand-writing a command line: it proves the argv against
-   `main.py`'s own parser and names any charter answer that reached no
-   command. **Owner gates (`confirmed: false`) are stops, never flags to
-   flip.**
+   `main.py`'s own parser, names any charter answer that reached no
+   command, and carries the RealityScan preflight for the enabled stages,
+   so non-zero also means a preflight BLOCK (one `preflight [BLOCK] ...`
+   line per finding in `plan["warnings"]`; FIXABLE and WARN are listed
+   under `plan["preflight"]` and do not fail it). **Owner gates
+   (`confirmed: false`) are stops, never flags to flip**, and so is a
+   preflight BLOCK; `RS_PREFLIGHT=off` is the owner's switch (sec. 6).
 9. **Destructive ops need per-instance user approval**: anything outside
    the agent workspace, force-pushes, killing user processes, app-global
    RealityScan settings (they leak into the user's GUI), raising safety
-   ceilings.
+   ceilings. The preflight's own repairs under the owner's auto-fix
+   policy - the `AppSettingsPins.xml` pins, the install-xml formats, a
+   drifted Metadata value - are sanctioned and need none (sec. 6).
 
 Interpreter note (2026-09-03): the commands above say `py -3.13` as they
 did in CONTRIBUTING.md. On a box without the `py` launcher (this one: Microsoft

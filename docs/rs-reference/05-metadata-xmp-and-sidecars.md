@@ -1340,7 +1340,8 @@ reliable registration census and is this pipeline's primary oracle.
 The filter is the literal string `xcr:Position` — which is exactly why the
 element-vs-attribute form matters (§2.3) and why a component `.rsalign` (opaque `TBSM`
 binary, ~0.7 GB per ~1.5k cameras, no readable camera list) cannot substitute.
-[VERIFIED: NA167_SESSION_NOTES §1]
+[VERIFIED: NA167_SESSION_NOTES §1] **CORRECTED 2026-10-03:** the image list is readable from the file - UTF-16LE paths in a `TBRE` block whose offset is the u64 at 0x100 (`08-components-and-merge.md` sec. 3.1; VERIFIED on the 61 NA167 files, UNDOCUMENTED layout). It lists image paths, not poses, so it does
+not replace the pose census as this pipeline's registration oracle.
 
 Census implementation, returning `(pose_count, restored, removed)`:
 
@@ -1632,7 +1633,7 @@ RealityScan will group it separately **regardless of its XMP calibration group**
 |---|---|
 | `C:\ProgramData\Epic\RealityScan\sensorsdb.xml` | **the file the application reads** [OFFICIAL: appbasics/cameradb] |
 | `C:\Program Files\Epic Games\RealityScan_2.2\sensorsdb.xml` | install-tree copy |
-| `<repo>\sensorsdb.xml` | this project's modified copy |
+| `<repo>\sensorsdb.xml` | this project's modified copy (moved to `<repo>\archive\sensorsdb.xml` on 2026-10-02; read by nothing) |
 
 Measured 2026-08-04: the ProgramData file and the install-tree file are **byte-identical**
 (SHA-256 `FA3D6EED…BAC01A37`, 47,925 bytes, 785 `<camera>` entries). The repo's copy is

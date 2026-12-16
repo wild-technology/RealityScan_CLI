@@ -108,7 +108,7 @@ verification protocol in §6.
 | Question | Answerable from the CLI? | Tag |
 |---|---|---|
 | How many components are in the scene? | **No.** There is no component-count query. The peel loop infers exhaustion from a tolerated `-renameSelectedComponent` failure on an emptied scene. | [UNDOCUMENTED / VERIFIED: FINDINGS 2026-07-24] |
-| Which images are in component X? | **No.** `.rsalign` is opaque binary; membership must be reconstructed from XMP sidecar harvests. The **GUI** answers it directly — expand the component node in the 1Ds view and read the *Camera poses* tree node — so this is a CLI-only blindness, not a product limitation. | [VERIFIED: NA167_SESSION_NOTES §1] + [OFFICIAL: tutorials/mergecomponents] |
+| Which images are in component X? | **No CLI query.** Membership is reconstructed from XMP sidecar harvests - or, since 2026-10-03, read from the `.rsalign` file itself (sec. 3.1, CORRECTED row). The **GUI** answers it directly — expand the component node in the 1Ds view and read the *Camera poses* tree node — so this is a CLI-only blindness, not a product limitation. | [VERIFIED: NA167_SESSION_NOTES §1] + [OFFICIAL: tutorials/mergecomponents] |
 | What is component X's mean reprojection error? | Only indirectly, via `-selectComponentWithLeastReprojectionError` (which selects, it does not report). `-exportReport` may emit it but has never been driven headless here. | [INFERRED: from the command's presence in `appbasics/allcommands`] + [OPEN: hardening cells U7/U14] |
 | Did the last `-mergeComponents` fuse anything? | **No.** Exit status is SUCCESS either way. | [VERIFIED: NA167 #23–26] |
 | Is a component georeferenced / correctly scaled? | **No CLI query.** Verified in the GUI, or externally by fitting exported poses against nav. | [OPEN: hardening cell U7] |
@@ -231,9 +231,9 @@ command: `21025 EXPAND_CONNECTED_COMPONENTS_SELECTION`, `21026 CALCULATE_COMPONE
 | Extension | `.rsalign` — the Help calls the format "RealityScan Alignment Component" | [OFFICIAL: appbasics/allcommands] |
 | Legacy extension | `.rcalign` is carried in this repo's discovery list (`COMPONENT_EXTENSIONS = ('.rsalign', '.rcalign')`, merge_zones.py line 74) and CONTRIBUTING.md documents it as still readable, but **no `.rcalign` has ever been imported here** and the 2.2 Help never mentions it | [INFERRED: repo policy + code, not an observation] |
 | Content | A small scene file: image lists, image properties, camera poses; control points placed on the component are exported with it | [OFFICIAL: appbasics/components] |
-| Encoding | Opaque binary, magic `TBSM` — **no readable camera list** | [VERIFIED: NA167_SESSION_NOTES §1] |
+| Encoding | Binary, magic `TBSM`; no ASCII camera list. **CORRECTED 2026-10-03:** the image list IS in the file - UTF-16LE text, which is why an ASCII search finds no names. The u64 at offset 0x100 is the offset of a `TBRE` block: +0x24 u32 n, then from +0x30 n x (u32 character count, UTF-16LE path relative to the export folder). [VERIFIED on the 61 NA167 files, `TBSM` version 0x13: Component_58's list holds 1,259 paths = RealityScan's Selected Component Report, 'registered images 1259'; re-read by the integrator for 050/058 and 097/101; FINDINGS 2026-10-03 [NA167 H2075] duplicate components] [UNDOCUMENTED layout - a file read, not a CLI query; other `TBSM` versions unchecked] | [VERIFIED: NA167_SESSION_NOTES §1; corrected 2026-10-03] |
 | Size scaling | **~0.7 GB per ~1,500 cameras** | [VERIFIED: NA167_SESSION_NOTES §1] |
-| Membership recovery | Impossible from the file. Must come from the XMP census captured at align time (§6) | [VERIFIED: NA167 B10] |
+| Membership recovery | From the XMP census captured at align time (§6) - and, CORRECTED 2026-10-03, from the file's `TBRE` image list (Encoding row above): image paths only, no poses decoded | [VERIFIED: NA167 B10; the file read VERIFIED 2026-10-03 on NA167] |
 
 The GUI equivalent of the export is ALIGNMENT ▸ Export ▸ **Registration**, choosing the first
 save-as type ("RealityScan alignment component"), which is the only type that "preserves all

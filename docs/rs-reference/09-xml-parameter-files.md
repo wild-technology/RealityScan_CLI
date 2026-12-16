@@ -74,6 +74,7 @@ modeling and export in `10-reconstruction-texturing-export.md`.
    - [4.1 Inventory with purpose and delta-from-default](#41-inventory-with-purpose-and-delta-from-default)
    - [4.2 Which profile to pick when](#42-which-profile-to-pick-when)
    - [4.3 Known defects in the profile set](#43-known-defects-in-the-profile-set)
+   - [4.4 The GUI reference universes and the preflight manifest](#44-the-gui-reference-universes-and-the-preflight-manifest)
 5. [Authoring guide](#5-authoring-guide)
    - [5.1 Safe hand-edit procedure](#51-safe-hand-edit-procedure)
    - [5.2 Fields that must never be hand-edited](#52-fields-that-must-never-be-hand-edited)
@@ -112,8 +113,9 @@ Facts about the shape:
 | Attribute order | `key` then `value`, always | [VERIFIED: 34 repo files] |
 | Entry order | arbitrary; GUI exports are unordered (not alphabetical, not GUI order) | [VERIFIED: e.g. `AlignmentParams.xml` interleaves `s237l`, `sfmFeatureDetectionQuality`, `s251l`) |
 | Partial files | legal — a profile need not contain every key of its panel; `Texturing_FixedTexelSize*.xml` carries 7 entries, `Texturing_MaxTextureCount*.xml` carries 8 | [VERIFIED: repo files] |
+| **A profile governs ONLY the keys it names** | every key it leaves out keeps whatever value the instance holds - from the project, the registry, or the last GUI session - with exit code 0. A partial file is therefore legal *and* a hazard: the NA167 exports of 2026-10-01 went out on presets that named the wrong coordinate type, and the MaxTexturesCount texture presets name `unwrap*` keys only, so every `txt*` setting fell through to the instance. This repo now completes each preset against the owner's GUI export of its whole dialog (sec. 4.4) | [VERIFIED: FINDINGS 2026-10-02; `_gui_reference/manifest.xml` header; `03-settings-keys.md` sec. 1.6] |
 | XML prolog | never present | [VERIFIED: 37 files] |
-| Comments | not produced by the GUI, but tolerated — `AlignmentParams.xml` carries three hand-added `<!-- … -->` blocks and has driven every production align since 2026-07-23 | [VERIFIED: repo file + production use] |
+| Comments | not produced by the GUI. **Tolerated by RealityScan in the two files it reads that carry one**: `FlightLogParams.xml` has comments between entries and the `gpsLogFileFormat` entry after one has applied on every import since 2026-08-16, and `RegistrationExportParams.xml` carries one for `-exportRegistration`. `AlignmentParams.xml` (two hand-added `<!-- ... -->` blocks) is **no evidence**: RealityScan never reads it - a cmd loop replays it as `-set` (sec. 2.1). **Whether RealityScan reads past a comment in an export, unwrap or texture preset is unproven** [OPEN]: none carrying one has been run yet, and since 2026-10-02 every rewritten export preset and the three `GenerateModel.bat` texture / unwrap profiles carry a header comment (exports are covered by `export_oracle`, which shows a preset not applied; the GenerateModel three are not - `10-...` sec. 9.2; question 36). Two rules hold for every comment: **never `--` inside one** (XML forbids it - the whole file is then not well-formed, so a command-line flag such as `--local-frame` cannot be quoted in a preset comment), and **never a double quote** (the `.bat` loops that replay a file split each line on `"` - sec. 2.1, `11-...` sec. 5.5) | [VERIFIED: FINDINGS 2026-10-02 [PREFLIGHT] "A `--` inside an XML comment ..." and "`AlignmentParams.xml` has two readers"; repo files; `testing/test_export_presets.py::test_every_preset_keeps_the_shape_both_readers_need`] [OPEN: the export / unwrap / texture case] |
 | Well-formedness | all 34 repo profiles and all 3 Epic profiles parse cleanly with `System.Xml.XmlDocument` | [VERIFIED-by-probe: 2026-08-04] |
 
 Profiles are **not** the same thing as a project (`.rsproj`), a component (`.rsalign`), or the
@@ -227,7 +229,8 @@ The consequences are severe and were all hit here:
 - `AlignImagesFromFolder.bat` never applied `AlignmentParams.xml` at all while
   `AlignZonesSequentially.bat` did — two workflows in one repo silently running different
   alignment settings. Discovered by code reading, not by any error.
-  [VERIFIED: FINDINGS 2026-07-23]
+  [VERIFIED: FINDINGS 2026-07-23] (Both are in `archive/legacy_scripts/` now;
+  `AlignImagesFromFolder.bat` since 2026-10-04.)
 - The adopted policy is **"never align on instance defaults"**: every alignment workflow parses
   the `sfm*` / `lis*` entries out of `AlignmentParams.xml` and replays each one as a delegated
   `-set` before a plain `-align`. See §2.1 for the exact loop.
@@ -328,16 +331,26 @@ interchangeable in shape; two with different GUIDs are not.
 | `{033AEF62-8421-47A4-81CB-203741113577}` | Simplify tool | `-simplify` | 6 files + Epic's `SimplifiedExport\simplify.xml` |
 | `{585E749B-DC69-4D8C-9114-FA8CBB6F88F3}` | Smoothing tool | `-smooth` | 3 files + Epic's `SimplifiedExport\smooth.xml` |
 | `{54A4029C-DE57-43F6-8F81-75C62E159021}` | Unwrap / Color & Texture settings | `-unwrap` **and** `-calculateTexture` | 10 files |
+| `{4458CFAD-8119-4881-9A18-E8B5FFD57CA8}` | Color & Texture settings, as the owner's GUI exported it 2026-10-02 (`unwrap*` + `txt*` keys) | `-calculateTexture` | `Texturing_AdaptiveTexel_8k*.xml`, `_gui_reference/texture_AdaptiveTexelSize.xml` |
 | `{8F3517E3-5632-40FE-BD10-9967EA8F299F}` | Texture Reprojection tool | `-reprojectTexture` | `ReprojectionParams.xml` + Epic's `SimplifiedExport\reprojectTexture.xml` |
-| *(none)* | Model export dialog | `-exportModel`, `-exportSelectedModel` | 11 `ModelExportParams*.xml` |
+| *(none)* | Model export dialog | `-exportModel`, `-exportSelectedModel` | 11 `ModelExportParams*.xml` (17 since 2026-10-02: 12 committed, 5 added) |
 
 [VERIFIED-by-inspection: 37 files, 2026-08-04]
 
 **`-unwrap` and `-calculateTexture` share one profile type.** The texturing and unwrap dialogs are
 one settings panel, so a single `Texturing_*.xml` can be passed to either command, and this repo
-does exactly that: `GenerateModel.bat` passes `Texturing_MaxTextureCount4_16k.xml` to
-`-calculateTexture` and `Unwrapping_Simplified_4x16k.xml` — same GUID, same key family — to
-`-unwrap`. The only structural difference between the two file groups is that the unwrap files add
+does exactly that: `GenerateModel.bat` passed `Texturing_MaxTextureCount4_8k.xml` to
+`-calculateTexture` and `Unwrapping_Simplified_4x8k.xml` — same GUID, same key family — to
+`-unwrap` from 2026-07-31 (the owner's 8K cap) until the AdaptiveTexelSize recipe; the
+committed `GenerateModel.bat` (HEAD) still does. The `4_16k` / `4x16k` pair it passed from
+2026-07-29 to 2026-07-31 is deleted since 2026-10-02 [VERIFIED-as-config: the
+`GenerateModel.bat` budget comments and its committed history; `10-...` sec. 9.2]. **The owner's GUI export of the texture
+dialog carries a DIFFERENT id**, `{4458CFAD-8119-4881-9A18-E8B5FFD57CA8}`, and 23 keys:
+the `unwrap*` / `chartDefragment` keys plus the `txt*` keys the old files never named
+(`_gui_reference/texture_AdaptiveTexelSize.xml`). `GenerateModel.bat` now passes
+`Texturing_AdaptiveTexel_8k.xml` (that id) to `-calculateTexture` and
+`Unwrapping_Simplified_AdaptiveTexel_16k.xml` (`{54A4029C-...}`, the unwrap dialog's own
+export) to `-unwrap` [VERIFIED-by-inspection: `RS_CLI/Metadata`, 2026-10-02]. The only structural difference between the two file groups is that the unwrap files add
 `unwrapMinTexResolution` and `unwrapMethod` and the texturing files add
 `unwrapCheckerBoardCellSize`. [VERIFIED-by-inspection + production use, 2026-07-29]
 
@@ -358,7 +371,7 @@ Do not normalize when hand-editing.
 | bool as hex | `<entry key="MvsExportIsGeoreferenced" value="0x1"/>` | same key is `1.0` in `ModelExportParams.xml` |
 | bool as float | `<entry key="MvsExportIsGeoreferenced" value="1.0"/>` | — |
 | int decimal | `<entry key="unwrapMaxTexResolution" value="16384"/>` | — |
-| **int hex** | `<entry key="sfmMaxFeaturesPerImage" value="0xc350"/>` | = 50000. Also `0x36b0` = 14000, `0x4e20` = 20000, `0x1` , `0x0`. [VERIFIED: `AlignmentParams.xml`; the same hex strings are pushed verbatim through `-set` by `AlignZone.bat` and every production zone align completed without `err:7155`] |
+| **int hex** | `<entry key="sfmMaxFeaturesPerImage" value="0x61a8"/>` | = 25000 (the file's value since 2026-08-16; `0xc350` = 50000 before). Also `0x36b0` = 14000, `0x4e20` = 20000, `0x1` , `0x0`. [VERIFIED: `AlignmentParams.xml`; the same hex strings are pushed verbatim through `-set` by `AlignZone.bat` and every production zone align completed without `err:7155`] |
 | float | `<entry key="sfmMaxFeatureReprojectionError" value="1.29999995"/>` | single-precision round-trip artifact, harmless |
 | enum by name | `<entry key="unwrapStyle" value="MaxTexturesCount"/>` | — |
 | enum by ordinal | `-set "unwrapStyle=1"` in Epic's own tutorial | ordinals are the 0-based order of the value list; [OFFICIAL for `unwrapStyle` and `appProcessAction`, INFERRED for the rest — see `03-settings-keys.md` §1.4] |
@@ -396,7 +409,8 @@ The choice between the two mechanisms in practice:
 | **Unknown key inside a profile** | **Silently ignored.** Five keys whose exact spelling is absent from the 2.2 binary's string pool sit in profiles that have driven hundreds of production operations with no error ever recorded: `ifKmode`, `ifUsePosAcc`, `ifUseOriAcc` (all in `FlightLogParams.xml`), `unwrapCheckerBoardCellSize` (in five `Texturing_*.xml`), and `mvsSmoothing_useIntelligentSmoothing` — which is in **Epic's own** `SimplifiedExport\smooth.xml`. | [VERIFIED-by-consequence: UTF-16LE string sweep of `RealityScan.exe` (2.2, 45,211,352 bytes) for each exact key spelling — none present; recorded in `06-georeferencing-flightlogs-and-scale.md` §2 (the `if*` keys) and `10-reconstruction-texturing-export.md` §6/§9 (the other two) — combined with this repo's zero-error production record] [UNDOCUMENTED: no Help coverage of unknown-key handling] [INFERRED: absence of the literal string implies the key is unreachable; a settings key could in principle be assembled at runtime, so this is strong evidence, not proof] |
 | **Missing file** | Not characterised — every repo workflow pre-checks with `if not exist "%AlignmentParams%" ( echo ERROR … & exit /b 1 )` before delegating. | [OPEN: pass a nonexistent path to `-simplify` on a loaded smoke scene and read the errors marker; costs seconds] |
 | **Wrong-type profile** (e.g. a simplify profile handed to `-calculateTexture`) | Not characterised. Both are `<Configuration>` files; the GUIDs differ but nothing is known about whether the GUID is checked. | [OPEN: pass `SimplifyNoise_Params.xml` to `-unwrap` on the smoke fixture and compare the resulting texture count against a default unwrap; ~2 min] |
-| **Malformed XML** | Not characterised. | [OPEN: truncate a copy of `SimplifyNoise_Params.xml` mid-element and pass it; costs seconds] |
+| **Malformed XML** | Not characterised **for RealityScan**. The commonest way to produce one is now known: a `--` inside a comment (XML forbids it; Python's parser stops with "not well-formed (invalid token)"). The preflight gate reads every in-scope profile with that parser and BLOCKs a file it cannot parse (`params-unreadable`) before RealityScan is asked to run [VERIFIED-by-inspection: `modules/rs_preflight.py::_tier_params`; `modules/flightlog_format.py::read_entries`]. | [OPEN: truncate a copy of `SimplifyNoise_Params.xml` mid-element and pass it; costs seconds] |
+| **A key the profile does not name** | The setting keeps whatever the instance holds, exit code 0 - the profile is not a full specification of the dialog (sec. 1.1). NA167 H2075: presets with the wrong `MvsExportcoordinatesystemtype` exported 61 components in the local frame; a preset that leaves that key out takes, by the same rule, whatever type the instance holds, which is why the gate treats a manifest export profile that does not name it as drift: rewritten to the row's `frame` under `auto` / `hybrid`, BLOCK under `refuse` or outside `Metadata` | [VERIFIED: FINDINGS 2026-10-02 for NA167] [INFERRED: the left-out case, `rs_preflight` `export-frame`; not probed] |
 | **Broken `key=value` reaching `-set`** (the adjacent failure, and the one that actually bit) | `Parsing setting key=value 'sfmMergeGeoreferencedComponents' failed [err:7155]` and `'false' failed` — cmd had split the pair on the unquoted `=`. Worse, **the parse errors landed in the errors marker and spuriously aborted the carrying workflow**, and no flag cell before wave 1f had ever applied its flags. | [VERIFIED: NA167 #15 / B5, 2026-07-23] |
 | **Wrong *value* in a right key** | The dangerous case, because it succeeds. A wrong UTM zone in `FlightLogParams.xml` imports **silently** and misplaces the entire scene. | [VERIFIED: NA167 #6, 2026-07-22] |
 
@@ -425,8 +439,8 @@ pass the variable:
 ```bat
 :: Model tools - profile is the SOLE argument
 call :run -simplify         "%MetadataDir%\SimplifyNoise_Params.xml"
-call :run -calculateTexture "%MetadataDir%\Texturing_MaxTextureCount4_16k.xml"
-call :run -unwrap           "%MetadataDir%\Unwrapping_Simplified_4x16k.xml"
+call :run -calculateTexture "%MetadataDir%\Texturing_AdaptiveTexel_8k.xml"
+call :run -unwrap           "%MetadataDir%\Unwrapping_Simplified_AdaptiveTexel_16k.xml"
 
 :: Reprojection - profile is the THIRD argument, after two model names
 call :run -reprojectTexture "%model_tag%_HighPoly_Textured" "%model_tag%_Simplified" ^
@@ -442,7 +456,9 @@ call :run -importFlightLog "%flight_log_dir%" "%flight_log_params_dir%"
 ```
 
 Source lines: `GenerateModel.bat` 122 / 124 / 155 / 156, `ExportDeliverables.bat` 93,
-`AlignZone.bat` 77. [VERIFIED-by-inspection, 2026-08-04]
+`AlignZone.bat` 77. [VERIFIED-by-inspection, 2026-08-04; texture and unwrap file names
+updated 2026-10-02, and `ExportDeliverables.bat` now passes `%ObjParams%`, which its frame
+sets to the Nira profile or its `Local_*` twin]
 
 ---
 
@@ -461,12 +477,13 @@ section documents the *file*.
 | **Producing dialog** | ALIGNMENT ▸ Registration ▸ Settings |
 | **Root** | `<Configuration id="{E377B69D-FB4B-4833-9CBE-FF747B7AF6D9}">` |
 | **Consumed by** | **Nothing.** `-align` takes no parameter file (§1.4) |
-| **Repo file** | `RS_CLI/Metadata/AlignmentParams.xml` (39 entries) |
+| **Repo file** | `RS_CLI/Metadata/AlignmentParams.xml` (35 entries) |
 
 **This is the profile type that is not a profile argument.** `AlignmentParams.xml` is read by the
 *workflow*, not by RealityScan: `AlignZone.bat` parses it and replays each `sfm*` / `lis*` row as a
-delegated `-set` before a plain `-align`. The exact loop, verbatim, because its quoting is
-load-bearing:
+delegated `-set` before a plain `-align` (until 2026-08-15; since then it replays every row,
+and this filtering loop survives in four other scripts - "Two loops now" below). The exact
+loop, verbatim, because its quoting is load-bearing:
 
 ```bat
 for /f usebackq^ tokens^=2^,4^ delims^=^" %%A in ("%AlignmentParams%") do (
@@ -478,11 +495,41 @@ for /f usebackq^ tokens^=2^,4^ delims^=^" %%A in ("%AlignmentParams%") do (
 Splitting on `"` yields token 2 = the key and token 4 = the value from
 `<entry key="K" value="V"/>`. This depends on **key preceding value in every entry** — true in all
 34 repo profiles — and it silently skips any line without at least four quote-delimited tokens,
-which is why hand-added XML comments survive it. **A double quote inside a comment would inject
-garbage into a `-set`.** [VERIFIED-by-inspection: `AlignZone.bat` lines 85–88; repo attribute-order
+which is why hand-added XML comments survive it. **Quoted words inside a comment inject
+garbage into a `-set`**: a run of quotes is one delimiter, so `<!-- was "sfmOld" before
+"Division" -->` issues `-set "sfmOld=Division"`. This filtering loop does not test the
+value, so even ONE quoted `sfm*` / `lis*` word with nothing after it issues `-set "sfmX="`;
+the every-key loop below needs a non-empty token 4, so a lone quote issues nothing there
+[VERIFIED: FINDINGS 2026-10-02 [PREFLIGHT] "`AlignmentParams.xml` has two readers";
+`rs_preflight.cmd_set_list` docstring, an emulation held to cmd itself by
+`test_the_emulation_agrees_with_cmd_itself`]. [VERIFIED-by-inspection: `AlignZone.bat` lines 85–88; repo attribute-order
 audit 2026-08-04]
 
-Production values in force since 2026-07-25, all 39 entries:
+**Two loops now, not one** (2026-10-02). Since the owner's contract of 2026-08-15
+`AlignZone.bat` (and the `:applyReconstruction` subroutine of `GenerateModel.bat`,
+`ComputeModel.bat` and `AlignImagesFromFolder.bat`, over `ReconstructionParams.xml`) applies
+**every** entry whose key starts with a letter and whose value is not empty, refuses an
+`app*` key (they persist into the next GUI session) and stops when it applied zero settings.
+`GrowZone.bat`, `CalibCellAlign.bat` and the deprecated `AlignImagesFromFolder.bat`
+carried the `sfm` / `lis` filter until 2026-10-03, so 7 of `AlignmentParams.xml`'s 35
+settings (the `s2NNl` ids) kept whatever the instance held there; since then they carry
+AlignZone's loop line for line (owner decision; FINDINGS 2026-10-03, align keys), and
+`NightGrow.bat`, the fourth, is archived (FINDINGS 2026-10-03 [HARNESS]). On 2026-10-04
+`CalibCellAlign.bat` and `AlignImagesFromFolder.bat` were archived too
+(`archive/legacy_scripts/`, FINDINGS 2026-10-04 [HARNESS]): the shipped loops are now
+AlignZone's and GrowZone's over `AlignmentParams.xml` and the `:applyReconstruction` of
+GenerateModel (ComputeModel's identical copy was archived on 2026-10-06). The preflight gate
+emulates each loop over the file it will read (`rs_preflight.cmd_set_list`) and BLOCKs
+(`params-cmd-unreadable`) when the loop would issue anything other than exactly the
+entries the file names - an `<entry>` broken over two lines, `value` before `key`, the
+`<value>` child form, an empty value, two quoted words in a comment - and WARNs
+(`params-partly-applied`) for the filtering loops [VERIFIED-by-inspection:
+`AlignZone.bat` settings loop; `modules/rs_preflight.py` `CMD_SET_LISTS`,
+`_OLD_SET_LIST_KEYS`, `_cmd_loop_problem`].
+
+Production values in force since 2026-07-25, all 35 entries (the file has held 35 since it
+was first committed with settings; "39" stood here until 2026-10-02) [VERIFIED-by-inspection:
+`AlignmentParams.xml` at HEAD and in its history]:
 
 | Key | Value | Note |
 |---|---|---|
@@ -490,13 +537,13 @@ Production values in force since 2026-07-25, all 39 entries:
 | `sfmEnableCameraPrior` | `true` | the GUI's "use camera priors for georeferencing" |
 | `sfmCameraPriorWeight` | `10.0` | never A/B'd |
 | `sfmCameraPriorWeightOrientation` | `10.0` | never A/B'd |
-| `sfmCameraPriorAccuracyYaw` / `Pitch` / `Roll` | `10.0` each | |
+| `sfmCameraPriorAccuracyYaw` / `Pitch` / `Roll` | `15.0` / `30.0` / `15.0` | since 2026-10-03, `10.0` each before: no global tighter than the loosest per-image value the flight-log writers state (owner decision; `07-alignment.md` sec. 3.2) |
 | `sfmDetectorSensitivity` | `Ultra` | weak underwater texture |
 | `sfmImagesOverlap` | `Medium` | Low was legacy |
 | `sfmImagesOverlapDraftMode` | `Medium` | |
 | `sfmForceComponentRematch` | `false` | merge-stage tool; wasted per zone |
 | `sfmMergeGeoreferencedComponents` | `false` | never manifested headless in any form [CONTRADICTED: NA167 D1/D2, 2026-07-24] |
-| `sfmMaxFeaturesPerImage` | `0xc350` | = 50000 |
+| `sfmMaxFeaturesPerImage` | `0x61a8` | = 25000 since 2026-08-16 (commit `173a516`); `0xc350` = 50000 before [VERIFIED-by-inspection: `git log -p` of the file] |
 | `sfmMaxFeaturesPerMpx` | `0x36b0` | = 14000 |
 | `sfmPreselectorFeatures` | `0x4e20` | = 20000 |
 | `sfmMaxFeatureReprojectionError` | `1.29999995` | |
@@ -512,17 +559,21 @@ Production values in force since 2026-07-25, all 39 entries:
 | `sfmEnableAutoSuggestions` | `true` | |
 | `sfmFinalModelOptimizationDraftMode` | `false` | |
 | `lisPreferImagesAsFeatureSource` | `false` | LiDAR-oriented; never probed |
-| `s235l` `s236l` | `5.0`, `5.0` | **meaning unknown** |
-| `s237l` | `0.5` | **meaning unknown** |
+| `s235l` `s236l` | `10.0`, `10.0` | **meaning unknown** - [INFERRED] camera prior X/Y; `5.0` each until 2026-10-03 |
+| `s237l` | `20.0` | **meaning unknown** - [INFERRED] camera prior Z; `0.5` until 2026-10-03 |
 | `s251l` `s252l` | `0.05`, `0.05` | **meaning unknown** |
 | `s253l` | `0.1` | **meaning unknown** |
-| `s254l` | `0.001` | **meaning unknown** |
+| `s254l` | `0.1` | **meaning unknown** - [INFERRED] defined distance; `0.001` until 2026-10-03 |
 
-[VERIFIED-by-inspection: `RS_CLI/Metadata/AlignmentParams.xml`, 2026-08-04]
+[VERIFIED-by-inspection: `RS_CLI/Metadata/AlignmentParams.xml`, 2026-08-04; the accuracy rows
+re-read 2026-10-03 after the owner's loosening, FINDINGS 2026-10-03 [OWNER] prior accuracies
+loosened]
 
 The `s2NNl` keys came from a GUI-exported params file and are passed through untouched. They have
 no Help coverage of any kind. Because the `.bat` loop only replays `sfm*` and `lis*` rows,
-**they are not applied to anything today** — they are inert cargo.
+**they are not applied to anything today** - they are inert cargo. **[SUPERSEDED for
+`AlignZone.bat`]**: since 2026-08-15 its loop applies them too (above), and since 2026-10-03
+every align script carries that loop - no filtering loop is left, so all seven are applied.
 [UNDOCUMENTED] [OPEN: export the alignment panel from the GUI, change exactly one control, export
 again, diff — one minute at the GUI identifies each `s2NNl`.]
 
@@ -803,7 +854,7 @@ are byte-identical (§4.3).
 | **Producing dialog** | MESH & COLOR ▸ Color & Texture ▸ Unwrap tool |
 | **Root** | `<Configuration id="{54A4029C-DE57-43F6-8F81-75C62E159021}">` — **shared with texturing** |
 | **Consumed by** | `-unwrap <params.xml>` |
-| **Repo files** | `Unwrapping_Simplified.xml`, `Unwrapping_Simplified_4x16k.xml` |
+| **Repo files** | `Unwrapping_Simplified.xml`, `Unwrapping_Simplified_4x16k.xml` (deleted 2026-10-02). As of 2026-10-02: `Unwrapping_Simplified.xml`, `Unwrapping_Simplified_4x8k.xml`, `Unwrapping_Simplified_AdaptiveTexel_8k.xml`, `Unwrapping_Simplified_AdaptiveTexel_16k.xml`, `Unwrapping_AdaptiveTexel_4k.xml`, `Unwrapping_MaxCount4_4k.xml` (sec. 4.1) [VERIFIED-by-inspection: `RS_CLI/Metadata`] |
 
 ```xml
 <Configuration id="{54A4029C-DE57-43F6-8F81-75C62E159021}">
@@ -915,6 +966,10 @@ Which to use — and a naming trap:
   > | `Texturing_SimplifiedTexture` | `AlignImagesFromFolder.bat` | deprecated |
   > | `Unwrapping_Simplified` (1 × 16384) | **`ModelToFinal.bat` default fallback** | **YES — see below** |
   >
+  > (2026-10-04: `AlignImagesFromFolder.bat` is archived in `archive/legacy_scripts/`, so
+  > `Texturing_SimplifiedTexture` has no reader left and `Texturing_HighPolyTexture` only
+  > `ModelToFinal.bat` preset `highpoly`.)
+  >
   > `GenerateModel.bat` is compliant: step [6/8] uses `Texturing_MaxTextureCount4_8k.xml`.
   >
   > **The live exposure is `ModelToFinal.bat`.** It picks the *unwrap* for the
@@ -926,6 +981,16 @@ Which to use — and a naming trap:
   > so the default path is safe and the defect is invisible until someone passes
   > an explicit preset. Flagged, not changed: the fix is a matched 4K unwrap per
   > preset, and re-pointing `ModelToFinal.bat` is the owner's call.
+
+  **[SUPERSEDED] for the deliverable, by owner decision 2026-10-02, "16K per Nira":**
+  `GenerateModel.bat` `[8/8]` now unwraps the simplified deliverable with
+  `Unwrapping_Simplified_AdaptiveTexel_16k.xml` (`unwrapMaxTexResolution=16384`, Nira's
+  maximum texture; a Nanite mesh in Unreal also needs up to 4x fewer of its 64 material slots
+  at 16K), and `[6/8]` textures the source with `Texturing_AdaptiveTexel_8k.xml`, not
+  `Texturing_MaxTextureCount4_8k.xml` [VERIFIED-as-config: `GenerateModel.bat` comment "Owner
+  decision 2026-10-02"; the header of `Unwrapping_Simplified_AdaptiveTexel_16k.xml`;
+  `10-reconstruction-texturing-export.md` sec. 9.2]. The 4096 cap above is retained as the
+  record of the 2026-09-03 decision, not as the rule in force.
 - **`FixedTexelSize` delivers a pre-declared visual precision** (e.g. 1 cm texels for a true
   ortho-photo map) and "there will be so many textures how many are needed".
   [OFFICIAL: tools/texturing_part2] [VERIFIED-as-decision: HANDOFF 2026-07-29 texture budget]
@@ -1034,7 +1099,7 @@ Core key reference:
 
 | Key | Type | Observed | Meaning |
 |---|---|---|---|
-| `MvsExportcoordinatesystemtype` *(sic — lowercase `c`)* | int | `0`, `3` | export CRS mode. The dialog's *Coordinate system* options, in Help order: **Grid plane** (as seen in the 3D view) / **Project Output** (georeferenced models only; set in WORKFLOW ▸ Settings ▸ Coordinate systems) / **Shifted project output** (Project Output moved to the scene centre) / **Same as XMP** (also available for non-georeferenced models) [OFFICIAL: tools/export]. [INFERRED: `0`..`3` index that list in order; not confirmed — question 16] |
+| `MvsExportcoordinatesystemtype` *(sic - lowercase `c`)* | int | `0`, `1`, `2`, `3` | export CRS mode. The dialog's *Coordinate system* options, in Help order: **Grid plane** (as seen in the 3D view) / **Project Output** (georeferenced models only; set in WORKFLOW > Settings > Coordinate systems) / **Shifted project output** (Project Output moved to the scene centre) / **Same as XMP** (also available for non-georeferenced models) [OFFICIAL: tools/export]. **`0`..`3` index that list in order** - settled, with what each writes: `0` local scene frame, `1` full CRS coordinates, `2` centred vertices + the offset in the `.rsInfo`, `3` ECEF under a stale label (`10-...` sec. 13.5) [VERIFIED: FINDINGS 2026-10-02 export-frame probe; 2026-09-01 for `3`]. No repo preset may carry `3`; a type 2 profile must carry zero rotation (sec. 2.21.1) |
 | `MvsExportIsGeoreferenced` | bool | `0x1`, `1.0` | export in world coordinates |
 | `MvsExportIsModelCoordinates` | bool | `0` | export in model-local coordinates |
 | `MvsExportScaleX/Y/Z` | float | `1.0`, `10.0`, `100.0` | `100` = metres → centimetres (Unreal/Maya) |
@@ -1047,8 +1112,9 @@ Core key reference:
 | `MvsMeshExportNormals` | bool | `true` | write vertex normals |
 | `MvsMeshExportColors` | bool | `false`, `true`, `0` | write vertex colours — `true` only in the dense-PLY profile |
 | `MvsMeshExportTexturing` | tri-state | `-1`, `0`, `true` | write textures |
+| `MvsMeshExportTexturing_Color8_0` / `_Normal_0` / `_Unwrap_0` | bool | `-1` / `true`, `false` | write that texture layer. Echoed in the `.rsInfo` as `<LayerN type="1">` (colour), `type="2"` (normal map), `type="5"` (unwrap page), with `exportedLayerCount`; a layer switched off writes no pages - seen on OBJ only [VERIFIED: FINDINGS 2026-10-02 probe, cases `e_obj_layers_*`]. A preset that names none of them is left to the dialog's state: the probe FBX, whose preset named no layer key, wrote all three (`a_fbx_t2_r0`) |
 | `MvsMeshExportTexOneFile` | int | `0` | *Export to a single texture file*. `0` = No, which is what makes `MvsMeshExportTileType` appear at all: "If set to No, three Tile type options show up" [OFFICIAL: tools/export]. Setting it to Yes stitches all square textures into one image and instead exposes *Texture maximal side* (512 … 65536) and *Use pow2 texture size* — **whose key names are unknown**, since no repo profile has ever set it [OPEN] |
-| `MvsMeshExportTileType` | int | `0`, `1`, `2` | *Tile type*: `_u1_v1`, `(u,v)`, UDIM — in that Help order. `0` = `_u1_v1`, `1` = `(u,v)`, `2` = UDIM [VERIFIED-by-correspondence: the three FBX profiles named `_U1V1` / `_UV` / `_UDIM` carry exactly `0` / `1` / `2`, and the Nira-parts OBJ profile (`0`) produced `u1_v1` textures on disk — FINDINGS 2026-07-29] |
+| `MvsMeshExportTileType` | int | `0`, `1`, `2` | *Tile type*: `_u1_v1`, `(u,v)`, UDIM - in that Help order. `0` = `_u1_v1`, `1` = `(u,v)`, `2` = UDIM [VERIFIED-by-correspondence: the three FBX profiles named `_U1V1` / `_UV` / `_UDIM` carry exactly `0` / `1` / `2`, and the Nira-parts OBJ profile (`0`) produced `u1_v1` textures on disk - FINDINGS 2026-07-29]. `2` writes `<stem>_diffuse.1001.jpg`, echoed `tileType="2"` [VERIFIED: FINDINGS 2026-10-02 probe] |
 | `MvsMeshExportByParts` | int | `0`, `1` | *Save mesh by parts* |
 | `MvsMeshExportMaterials` | bool | `true`, `false` | *Export materials*; FBX only per the Help |
 | `MvsMeshExportEmbeddTxrs` *(sic)* | bool | `true` (GLB), `false` | *Embedded textures* — single-file delivery |
@@ -1058,7 +1124,7 @@ Core key reference:
 | `MvsMeshExportCameras` | bool/int | `false`, `0` | export camera objects (FBX/ABC) |
 | `MvsMeshExportCamerasAsModelPart` | bool | `false` | cameras as mesh |
 | `MvsMeshExportInfoFile` | bool | `true` everywhere | write `<model>.rsInfo` — **leave this on**, §1.6 and §2.21 both depend on it |
-| `MvsMeshExportNumberFormat` | int | `5` (`ModelExportParamsObj`), `6` (`ModelExportParamsOBJ_NiraParts`) | *Number format*. **[CONTRADICTED]**: the Help documents this control as a **three-option enum** — "Decimal, Scientific, and General. Decimal and Scientific both contain maximum 17 digits and trim zeros… General uses Decimal or Scientific depending on which is shorter" [OFFICIAL: tools/export] — which cannot be indexed by `5` or `6` under any 0- or 1-based reading. Observed: only the two OBJ profiles carry the key, and both are the only profiles with `MvsMeshExportNumberFormatAllowed="-1"` (all others `0`), so OBJ is the format that enables it. The repo's `6` was chosen believing it meant six decimal places, to satisfy Nira's decimal-6 guidance — **that belief is unverified and contradicted by the Help's enum**. [OPEN: question 17] |
+| `MvsMeshExportNumberFormat` | int | `2` (the owner's GUI OBJ export; the Nira, Cesium and local OBJ profiles since 2026-10-02), `5` (`ModelExportParamsObj`, `...Obj_Metric`), `6` (`ModelExportParamsOBJ_NiraParts` until 2026-10-02) | *Number format*. **[CONTRADICTED]**: the Help documents this control as a **three-option enum** - "Decimal, Scientific, and General. Decimal and Scientific both contain maximum 17 digits and trim zeros... General uses Decimal or Scientific depending on which is shorter" [OFFICIAL: tools/export] - which cannot be indexed by `2`, `5` or `6` under any 0- or 1-based reading. Observed: only OBJ profiles carry the key, and they are the only ones with `MvsMeshExportNumberFormatAllowed="-1"` (all others `0`), so OBJ is the format that enables it. **What the values write is now measured**, each echoed as `numberAsciiFormatting`: `2` and `3` six decimals, `5` full double precision, `6` exponent notation [VERIFIED: FINDINGS 2026-10-02 probe, cases `c_obj_*`]. So the repo's `6`, chosen believing it meant six decimal places, wrote exponent notation; `2` writes six decimals, and whether it is Nira's "Decimal 6 (trimmed)" is an owner sign-off still owed |
 | `MvsMeshExportFileTypeSelectionDisplay` | int | `0` | dialog state, inert [INFERRED] |
 
 Dialog controls with **no observed key** because no repo profile ever set them: *Grayscale quality
@@ -1073,45 +1139,55 @@ from the GUI with each toggled and diff]
 
 | File | Format | Scale | CRS type | Tile | Parts | Materials | Textures | Preset |
 |---|---|---|---|---|---|---|---|---|
-| `ModelExportParams.xml` | generic (v13) | 100 | 3 | 0 | 0 | — | jpg / 24bppBGR | `Maya + Arnold, Unreal` |
+| `ModelExportParams.xml` | generic (v13) | 100 | 3 (**0** since 2026-10-02) | 0 | 0 | - | jpg / 24bppBGR | `Maya + Arnold, Unreal` |
 | `ModelExportParamsObj.xml` | OBJ (v0) | 100 | 0 | 0 | 0 | — | jpg / 24bppBGR + a `_Normal_0` layer | `Unreal` |
-| `ModelExportParamsOBJ_NiraParts.xml` | OBJ (v0) | **1.0** | 3 | 0 | **1** | — | **png** / 24bppBGR | `Custom` |
-| `ModelExportParamsFBX_Parts.xml` | FBX (v13) | **1.0** | 3 | 0 | **1** | **true** | png / 24bppBGR | `Custom` |
+| `ModelExportParamsOBJ_NiraParts.xml` | OBJ (v0) | **1.0** | 3 (**2** since 2026-10-02) | 0 | **1** | - | **png** (**jpg**, colour layer only, since 2026-10-02) / 24bppBGR | `Custom` |
+| `ModelExportParamsFBX_Parts.xml` | FBX (v13) | **1.0** | 3 (**2** since 2026-10-02) | 0 | **1** | **true** | png / 24bppBGR (colour layer only since 2026-10-02) | `Custom` |
 | `ModelExportParamsFBX_U1V1.xml` | FBX (v13) | 100 | 0 | **0** | 0 | false | png / **32bppBGRA** | `Maya + Arnold, Unreal` |
 | `ModelExportParamsFBX_U1V1_material.xml` | FBX (v13) | 100 | 0 | 0 | 0 | **true** | png / 32bppBGRA + `_Normal_0` | `Maya + Arnold, Unreal` |
 | `ModelExportParamsFBX_UV.xml` | FBX (v13) | 100 | 0 | **1** | 0 | false | png / 32bppBGRA | `Maya + Arnold, Unreal` |
 | `ModelExportParamsFBX_UDIM.xml` | FBX (v13) | 100 | 0 | **2** | 0 | false | png / 32bppBGRA | `Maya + Arnold, Unreal` |
 | `ModelExportParamsFBX_UDIM_material.xml` | FBX (v13) | 100 | 0 | **2** | 0 | **true** | png / 32bppBGRA + `_Normal_0` | `Maya + Arnold, Unreal` |
 | `ModelExportParamsGLB.xml` | GLB (v0) | **10** | 0 | — | 0 | — | **jpeg embedded** | `[[Custom]]`, rotation X = `-90.0` |
-| `ModelExportParamsPLY_DensePoints.xml` | PLY (v13) | **1.0** | 0 | 0 | 0 | false | **none** (`MvsMeshExportTexturing=0`), **vertex colours on** | `Custom` |
+| `ModelExportParamsPLY_DensePoints.xml` | PLY (v13) | **1.0** | 0 (**2** since 2026-10-02) | 0 | 0 | false | **none** (`MvsMeshExportTexturing=0`), **vertex colours on** | `Custom` |
 
-[VERIFIED-by-inspection: 11 files, 2026-08-04]
+[VERIFIED-by-inspection: 11 files, 2026-08-04; the 2026-10-02 values and the five new
+profiles - `...LAS_ProjectOutput` (type 1), `...Obj_MetricShifted` (type 2), the three
+`...Local_*` twins (type 0) - are in `10-reconstruction-texturing-export.md` sec. 13.6]
 
-Complete minimal example — a by-parts OBJ, the shape Nira expects:
+**Do not hand-write a short model-export profile.** The minimal 15-key example this section
+carried until 2026-10-02 was the old Nira profile: type `3`, normals on, `png`, number format
+`6` - every one of which the export-frame probe showed to be wrong for the purpose, and a
+15-key file leaves the other 34 keys of the OBJ dialog to whatever the instance holds. The
+complete form is the owner's GUI export of the dialog, `Metadata/_gui_reference/export_OBJ.xml`
+(49 keys), with only the deviations a profile needs; `ModelExportParamsOBJ_NiraParts.xml` is
+exactly that file with five values changed (rotation X and Y `-90.0` -> `0.0`, transformation
+preset `Unity, Unreal` -> `Custom`, `MvsMeshExportTexturing_Unwrap_0` -> `false`,
+`MvsMeshExportTileType` `2` -> `0`) [VERIFIED: `testing/test_export_presets.py::
+test_the_shifted_objs_are_the_gui_export_with_the_listed_changes`]. The values that define a
+georeferenced deliverable:
 
 ```xml
-<Configuration>
-  <entry key="ModelExportFormatVersion" value="0"/>
-  <entry key="MvsMeshExportByParts" value="1"/>
-  <entry key="MvsMeshExportTexturing" value="true"/>
-  <entry key="MvsMeshExportTexturing_Color8_0" value="true"/>
-  <entry key="MvsMeshExportTexImgFormat_Color8_0" value="png"/>
-  <entry key="MvsMeshExportTexPixFormat_Color8_0" value="24bppBGR"/>
-  <entry key="MvsMeshExportColors" value="false"/>
-  <entry key="MvsMeshExportNormals" value="true"/>
-  <entry key="MvsMeshExportNumberFormat" value="6"/>
-  <entry key="MvsMeshExportInfoFile" value="true"/>
+  <entry key="MvsExportcoordinatesystemtype" value="2"/>
+  <entry key="MvsExportRotationX" value="0.0"/>
+  <entry key="MvsExportRotationY" value="0.0"/>
+  <entry key="MvsExportRotationZ" value="0.0"/>
   <entry key="MvsExportScaleX" value="1.0"/>
   <entry key="MvsExportScaleY" value="1.0"/>
   <entry key="MvsExportScaleZ" value="1.0"/>
-  <entry key="MvsExportIsGeoreferenced" value="0x1"/>
-  <entry key="MvsExportcoordinatesystemtype" value="3"/>
-</Configuration>
+  <entry key="MvsExportMoveX" value="0.0"/>
+  <entry key="MvsExportMoveY" value="0.0"/>
+  <entry key="MvsExportMoveZ" value="0.0"/>
+  <entry key="MvsExportTransformationPreset" value="Custom"/>
+  <entry key="MvsMeshExportInfoFile" value="true"/>
 ```
 
-Verified output shape for that profile: **OBJ 4 parts + per-part MTL + `u1_v1` textures +
-`.rsInfo`**, and the FBX-parts profile gave 4 parts + textures; ~35–38 s each on a 133-camera
-component. [VERIFIED: FINDINGS 2026-07-29 export probe]
+Output shape of a by-parts export: **one file, one MTL and one `.rsInfo` per part**
+(`<stem>_NNNNNNN.obj` + `<stem>_NNNNNNN.obj.rsInfo`), every part's sidecar with the same
+offset; no set-level sidecar [VERIFIED: FINDINGS 2026-10-02 probe, `d_obj_parts_t2`,
+`d_fbx_parts_t2`]. **[SUPERSEDED]** "OBJ 4 parts + per-part MTL + `u1_v1` textures +
+`.rsInfo`", recorded for the 133-camera H2024 component, ~35-38 s per export [FINDINGS
+2026-07-29], named no part files and one `.rsInfo` - see `10-...` sec. 13.4.
 
 **Do not disable the info file.** Without a `.rsInfo`, a re-imported model may be shifted, rotated
 and scaled relative to the original model and cameras, and cannot be textured against the same
@@ -1511,8 +1587,10 @@ record:
 | `globalCoordinateSystem` | PROJ string. **2D** — says nothing about the vertical (`06-…` §3.5) |
 | `globalCoordinateSystemName` | `epsg:NNNNN - <label>`; the practical source of an EPSG code |
 | `globalCoordinateSystemWkt` | child **element**, not an attribute |
-| `exportCoordinateSystemType` | observed `1` (LAS, identity transform) and `2` (OBJ, local frame). The repo's own presets set `3` (OBJ/FBX) and `0` (PLY) — **neither has ever been seen in a written sidecar** |
-| `transformToModel` | 16 numbers. Written as a child **element** on the OBJ sidecar and as an **attribute** on the LAS one — match both forms or read nothing |
+| `exportCoordinateSystemType` | observed `1` (LAS, identity transform) and `2` (OBJ, local frame). The repo's own presets set `3` (OBJ/FBX) and `0` (PLY) - **neither has ever been seen in a written sidecar**. **[SUPERSEDED]**: all four have since been written and read - `3` on NA165 (FINDINGS 2026-09-01), `0`, `1`, `2` for OBJ, FBX, PLY and LAS in the export-frame probe (FINDINGS 2026-10-02); what each means is in `10-...` sec. 13.5 |
+| `transformToModel` | 16 numbers. Written as a child **element** on the OBJ sidecar and as an **attribute** on the LAS one - match both forms or read nothing. **The form follows the TYPE, not the format** [VERIFIED: probe 2026-10-02, every case]: types `0`, `1`, `3` write an attribute with no offset in it; type `2` writes the offset as an element, for OBJ, FBX, PLY and LAS alike. **The matrix is the INVERSE of the export transform** - it maps the file back to the model - so the attribute is the identity only at scale 1 and rotation `0 0 0` (a bare axis permutation under a rotation): `ModelExportParamsObj.xml` (scale 100, type 0) wrote `transformToModel="0.01 0 0 0 0 0.01 0 0 0 0 0.01 0 0 0 0 1"` beside NA167 `048/obj/`, `...Obj_Metric.xml` (scale 1) the identity beside `048/obj_metric/` [VERIFIED: FINDINGS 2026-10-02 "The `.rsInfo` echo: `transformToModel` is the INVERSE export transform"; both sidecars read 2026-10-02]. Every probe case ran at scale 1, so "every case" above does not cover a scale |
+| `<ModelExport>` echo attributes that do not follow the preset | `exportVertexColors`: `2` on OBJ and FBX exported with `MvsMeshExportColors=false` (`a_obj_t2_r0`, `a_fbx_t2_r0`, `d_obj_parts_t2`, NA167 `048/obj`), `0` on PLY and LAS exported with `true` although both files carry colour - it follows nothing. `exportVertexNormals`: `0` on a LAS under `true`. `numberAsciiFormatting`: `5` on every FBX, PLY and LAS of the probe, whose presets name no format. Read none of them as a verdict on the file; `export_oracle` never compares the colour echo [VERIFIED: FINDINGS 2026-10-02, same entry; `10-...` sec. 13.5] |
+| `componentId` | GUID attribute of `<Model>` on every 2026-10-02 probe sidecar, each with `<Header magic="5786959" version="2"/>` [VERIFIED-by-inspection: probe `cases\*\*.rsInfo`] |
 
 **Decoding `transformToModel`.** The 16 values have **no single obvious
 reading**, and guessing wrong relocates a mesh by hundreds of kilometres
@@ -1547,6 +1625,23 @@ Two rules for any code that consumes this:
    invisible to a bounds check when easting and northing are of similar
    magnitude — ~348 355 against ~396 318 on this site — but is a reflection,
    and no rigid transform between right-handed frames can produce one.
+
+**Why that sidecar is scrambled - settled 2026-10-02.** The NA168 export was a **rotated
+type 2** export (`settingsRotation="-90 -90 0"` from a DCC transformation preset). The probe
+reproduced its SHAPE - on NA167 component 048, not on the NA168 model, so not the file:
+exported at type 2 with rotation `-90 -90 0`, 048 writes the permuted matrix
+`0 0 1 E 1 0 0 N 0 1 0 Z 0 0 0 1`, resolved as `row-major/Mv/perm(1, 2, 0)` - the reading
+derived above for NA168 - with vertices far from zero (x 9756621...9756623, a number made
+of 048's own offset, 383,677 E / -9,372,946 N; the NA168 file's sat ~350 km from its site,
+`06-...` sec. 3.6); at rotation `0 0 0` it writes
+`1 0 0 E 0 1 0 N 0 0 1 Z 0 0 0 1` - an identity linear part with the offset in the last
+column - and vertices centred on zero [VERIFIED: FINDINGS 2026-10-02 probe; `probe_report.md`
+tables (a) and (b), cases `a_*_t2_r90` vs `a_*_t2_r0`]. So the scramble is the rotation, not the format, and an
+unrotated type 2 sidecar needs no search at all: global = vertex + (E, N, Z). The offset is
+**per component** (`10-...` sec. 13.5). `modules/export_oracle.py::read_shift` accepts only
+that observed layout and refuses anything else ("run the probe",
+`testing/probe_export_frames.py`); `cesium_placement` keeps the full candidate search for
+sidecars made elsewhere. Every repo type 2 profile now carries zero rotation.
 
 Reference implementation: `modules/cesium_placement.py::resolve_to_global`.
 Consumers: `10-…` §17.2.1, `12-…` `F-88`.
@@ -1990,6 +2085,28 @@ Rules:
    in the run's environment snapshot.
 2. **Keep a copy in the repository.** This repo keeps `flightlogs.xml` and `sensorsdb.xml` at its
    root for exactly this reason. Diff repo copy vs installed copy at session start.
+   *(2026-10-02: the root copies are `flightlogs.xml` and `calibration.xml`, the two files
+   `modules/flightlog_format.py` manages (`MANAGED_FILES`); `sensorsdb.xml` moved to
+   `archive/sensorsdb.xml` - nothing reads it.)* The diff is no longer by hand: the
+   preflight gate's install-xml tier checks, before every execution, that every format id
+   an in-scope params file names is in the install's `flightlogs.xml` / `calibration.xml`
+   with the repo's column layout, and repairs it under the default `auto` policy - an
+   ADD-only splice with a one-time `.bak`, or the replacement of the repo's own format
+   block when its layout is stale. A stock format is never rewritten unless an operator
+   vouches it is the repo's own (`python -m modules.flightlog_format --install --replace
+   GUID`, recorded in `<installed xml>.vouched`). Without Administrator rights the gate
+   prints the one elevated command to run; a file RealityScan holds open is reported as a
+   SHARING VIOLATION (close every instance, then run it), not as a permissions problem
+   (`flightlog_format._write_refused`). **Whether a running instance sees a repaired file
+   before it restarts is NOT established** [OPEN: FINDINGS 2026-10-02 [PREFLIGHT] "Does a
+   running RealityScan re-read `flightlogs.xml`? Not established"; question 33]. Nothing in
+   this reference or FINDINGS says RealityScan re-reads the file per import, and a format id
+   it cannot resolve fails SILENTLY, so the gate does not assume it: the instance "may still
+   hold the format table it loaded at start", and a reuse or attach run whose instance
+   started before the file was written BLOCKs (`instance-restart`) when it names that
+   format, WARNs otherwise [VERIFIED-by-inspection: `modules/rs_preflight.py::_tier_install_xml`,
+   `_instances_predating`; `modules/flightlog_format.py::install_all_managed`, `main`]. A
+   proven re-read would turn that BLOCK into a WARN.
 3. **Never renumber or reuse an existing `id` GUID.** A profile that names it will bind to the
    wrong parser. Generate a fresh GUID for a new format.
 4. **Copy an adjacent `<format>` block wholesale and edit it.** Reusing an existing `reader` is
@@ -2007,40 +2124,59 @@ All at `C:\Users\jonat\Desktop\CoyoteThings\RealityScan_CLI\modules\realityscan_
 `SetVariables.bat` declares path variables for many of them; the *consuming* script is what matters
 and is listed below.
 
+*Count as of 2026-10-02*: 48 profiles plus `AppSettingsPins.xml` (49 `.xml` in `Metadata`), and
+the `_gui_reference\` folder of owner GUI exports with its `manifest.xml` (sec. 4.4). The
+authoritative "which script reads which file" table is now code, not this section:
+`modules/rs_preflight.py::WORKFLOWS`, held to the scripts by
+`testing/test_rs_preflight.py::test_the_workflows_table_matches_the_scripts`.
+
 ### 4.1 Inventory with purpose and delta-from-default
 
 | File | Type | Consumed by | What it sets / changes | Status |
 |---|---|---|---|---|
-| `AlignmentParams.xml` | alignment | `AlignZone.bat`, `GrowZone.bat`, `AlignImagesFromFolder.bat`, 3 probe scripts (parsed → `-set`, never passed as an argument) | the full 39-entry production alignment config, §2.1 | **Production** |
-| `FlightLogParams.xml` | trajectory import | `-importFlightLog` at 6 `.bat` call sites — `AlignZone.bat`:77, `GrowZone.bat`:182, `AlignImagesFromFolder.bat`:137, `AlignImageList.bat`:47, `SequentialAlignGrow.bat`:64, `MergeZoneComponents.bat`:154; path supplied by `modules/flight_logs.py`, `merge_zones.py`, `realityscan_interface.py` | 13-column format GUID + per-cruise UTM CRS | **Production, generated** |
+| `AlignmentParams.xml` | alignment | `AlignZone.bat`, `GrowZone.bat` (parsed → `-set`, never passed as an argument); `AlignImagesFromFolder.bat`, `CalibCellAlign.bat` and 3 probe scripts until they were archived (2026-08-07 / 2026-10-04) | the full 39-entry production alignment config, §2.1 | **Production** |
+| `FlightLogParams.xml` | trajectory import | `-importFlightLog` at 6 `.bat` call sites — `AlignZone.bat`:77, `GrowZone.bat`:182, `AlignImagesFromFolder.bat`:137, `AlignImageList.bat`:47, `SequentialAlignGrow.bat`:64, `MergeZoneComponents.bat`:154 (archived since: `AlignImagesFromFolder.bat` 2026-10-04, `AlignImageList.bat` and `SequentialAlignGrow.bat` 2026-08-07); path supplied by `modules/flight_logs.py`, `merge_zones.py`, `realityscan_interface.py` | 13-column format GUID + per-cruise UTM CRS | **Production, generated** |
 | `XMPExportParams.xml` | XMP export | **nothing** | would enable merge / GPS / flags / calib-groups / rig, `xmpCamera=3` | **Unreferenced** |
 | `SimplifyNoise_Params.xml` | simplify | `GenerateModel.bat` step [6/8] | relative 70 %, `simplPreserveParts=2`, `simplEqualizeDensity=true` | **Production** — but a documented placeholder derived from the 50 % template |
 | `SimplifySmooth_80per_Params.xml` | simplify | `GenerateModel.bat` step [7/8], run 4× | relative 80 %, otherwise identical | **Production** — same placeholder caveat |
 | `Simplify50Per_Params.xml` | simplify | declared in `SetVariables.bat` only | relative 50 % | Unused |
-| `SimplifyAutomationParams.xml` | simplify | `AlignImagesFromFolder.bat` (**deprecated** workflow) | relative 70 % — same values as `SimplifyNoise`, different entry order | Legacy |
+| `SimplifyAutomationParams.xml` | simplify | `AlignImagesFromFolder.bat` (**deprecated** workflow; archived 2026-10-04, so **nothing** now) | relative 70 % — same values as `SimplifyNoise`, different entry order | Legacy; no reader since 2026-10-04 (a manifest row still pins it) |
 | `Simplify500k_Params.xml` | simplify | declared in `SetVariables.bat` only | **absolute** 500,000 triangles (`mvsFltSimplificationType=0`) | Unused |
 | `Simplify25per_Params.xml` | simplify | **nothing** | **byte-identical to `Simplify500k_Params.xml`** — absolute 500 k, not 25 % | **Misnamed, unreferenced** |
 | `Smoothing_02_2_Params.xml` | smoothing | declared in `SetVariables.bat` only | weight 0.2, 2 iterations, style 1, type 0 | Unused |
 | `SmoothingSurface_02_2_Params.xml` | smoothing | **nothing** | **byte-identical to `Smoothing_02_2_Params.xml`** | Unused duplicate |
 | `SmoothingPeaks_05_5_Params.xml` | smoothing | **nothing** | weight 0.5, 5 iterations, style 3 — i.e. Epic's shipped default minus `mvsSmoothing_useIntelligentSmoothing`, with `mvsFltSmoothingType` 1→0 | Unused |
-| `Texturing_MaxTextureCount4_16k.xml` | texturing | **nothing** | 4 × 16K. This row claimed `GenerateModel.bat` step [6/8] until 2026-09-03; that step actually sets `Texturing_MaxTextureCount4_8k.xml` ("8K cap, owner 2026-07-31"). Also mislabelled **adaptive** — it is `MaxTexturesCount` (auto *texel*), not `AdaptiveTexelSize` | **Unreferenced** |
+| `Texturing_MaxTextureCount4_16k.xml` | texturing | **nothing** - **deleted 2026-10-02** | 4 x 16K. This row claimed `GenerateModel.bat` step [6/8] until 2026-09-03; that step actually sets `Texturing_MaxTextureCount4_8k.xml` ("8K cap, owner 2026-07-31"). Also mislabelled **adaptive** - it is `MaxTexturesCount` (auto *texel*), not `AdaptiveTexelSize` | **Unreferenced** |
 | `Texturing_AdaptiveTexel_4k.xml` | texturing | `DecimateComponent.bat` step [1/5] | **`AdaptiveTexelSize`**, texel clamp 0…4 (optimal → 100× optimal), 512…**4096** | **Production** |
 | `Unwrapping_AdaptiveTexel_4k.xml` | unwrapping | `DecimateComponent.bat` step [3/5] | same style/clamp, large-tri threshold 10, fill 0x0 — the reprojection target's unwrap | **Production** |
-| `Texturing_MaxTextureCount1_16k.xml` | texturing | `SetVariables.bat` only | 1 × 16K | Unused |
-| `Texturing_MaxTextureCount1_8k.xml` | texturing | `SetVariables.bat` only | 1 × 8K | Unused |
-| `Texturing_MaxTextureCount4_8k.xml` | texturing | `SetVariables.bat` only | 4 × 8K | Unused |
-| `Texturing_HighPolyTexture.xml` | texturing | `AlignImagesFromFolder.bat` (deprecated) | 2 × 16K | Legacy |
-| `Texturing_SimplifiedTexture.xml` | texturing | `AlignImagesFromFolder.bat` (deprecated) | **byte-identical to `Texturing_HighPolyTexture.xml`** | Legacy duplicate |
-| `Texturing_FixedTexelSize100perQuality.xml` | texturing | `SetVariables.bat` only | `FixedTexelSize`, type 0 (optimal texel), gutter 10, max 8K, large-tri thr 400 | Unused |
-| `Texturing_FixedTexelSize50perQuality.xml` | texturing | `SetVariables.bat` only | same but type 1 (2× optimal = 50 % quality) | Unused |
-| `Unwrapping_Simplified_4x16k.xml` | unwrap | `GenerateModel.bat` step [8/8] | 4 × 16K, min 512, `Geometric`, gutter 2, large-tri thr 10 | **Production** |
-| `Unwrapping_Simplified.xml` | unwrap | `AlignImagesFromFolder.bat` (**deprecated** workflow) only — `GenerateModel.bat` references the 4×16k file exclusively | same but 1 × 16K | Legacy; superseded by the 4× variant |
+| `Texturing_MaxTextureCount1_16k.xml` | texturing | `SetVariables.bat` only; since 2026-08-07 `ModelToFinal.bat` preset `16k` | 1 × 16K | Unused by the recipe |
+| `Texturing_MaxTextureCount1_8k.xml` | texturing | `SetVariables.bat` only; since 2026-08-07 `ModelToFinal.bat` preset `8k` | 1 × 8K | Unused by the recipe |
+| `Texturing_MaxTextureCount4_8k.xml` | texturing | `GenerateModel.bat` step [6/8] from 2026-07-31 (the committed recipe; "SetVariables.bat only" stood here); `ModelToFinal.bat` preset `4x8k` | 4 × 8K | Production at HEAD; replaced by `Texturing_AdaptiveTexel_8k.xml` in the working recipe [VERIFIED-as-config: `GenerateModel.bat` history] |
+| `Texturing_HighPolyTexture.xml` | texturing | `AlignImagesFromFolder.bat` (deprecated; archived 2026-10-04); since 2026-08-07 `ModelToFinal.bat` preset `highpoly` | 2 × 16K | Legacy |
+| `Texturing_SimplifiedTexture.xml` | texturing | `AlignImagesFromFolder.bat` (deprecated; archived 2026-10-04, so **nothing** now) | **byte-identical to `Texturing_HighPolyTexture.xml`** | Legacy duplicate; no reader since 2026-10-04 |
+| `Texturing_FixedTexelSize100perQuality.xml` | texturing | `SetVariables.bat` only; since 2026-08-07 `ModelToFinal.bat` preset `fixed100` | `FixedTexelSize`, type 0 (optimal texel), gutter 10, max 8K, large-tri thr 400 | Unused by the recipe |
+| `Texturing_FixedTexelSize50perQuality.xml` | texturing | `SetVariables.bat` only; since 2026-08-07 `ModelToFinal.bat` preset `fixed50` | same but type 1 (2× optimal = 50 % quality) | Unused by the recipe |
+| `Unwrapping_Simplified_4x16k.xml` | unwrap | `GenerateModel.bat` step [8/8] 2026-07-29 to 2026-07-31 only | 4 x 16K, min 512, `Geometric`, gutter 2, large-tri thr 10 | **Deleted 2026-10-02** (production for two days) |
+| `Texturing_AdaptiveTexel_8k.xml` | texturing (texture-dialog id `{4458CFAD-...}`) | `GenerateModel.bat` step [6/8] | `AdaptiveTexelSize`, 8192, gutter 2, large-tri thr 238, `chartDefragment=true`, the first `txt*` keys (`txtFillInUncoloredParts=false`, the owner's GUI value) | **Production** since 2026-09-14 |
+| `Texturing_AdaptiveTexel_8k_downscale4.xml` | texturing | no repo script (the NA167 campaign, components 079, 089, 106, 108) | the same, `txtImageDownscaleColor/Texture=4` | Campaign variant |
+| `Unwrapping_Simplified_AdaptiveTexel_16k.xml` | unwrap | `GenerateModel.bat` step [8/8] | the 8k file below with `unwrapMaxTexResolution=16384` ("16K per Nira") | **Production** since 2026-10-02 |
+| `Unwrapping_Simplified_AdaptiveTexel_8k.xml` | unwrap | nothing since 2026-10-02 | `AdaptiveTexelSize`, 8192, gutter 2, large-tri thr 400, `chartDefragment=true` | Reference (the 16k file's source) |
+| `Unwrapping_Simplified_4x8k.xml` | unwrap | `GenerateModel.bat` [8/8] fallback (as written it cannot succeed - `12-...` `F-96`), and [8/8] itself from 2026-07-31 in the committed recipe; `ModelToFinal.bat` preset `4x8k` | `MaxTexturesCount` 4 x 8192, large-tri thr 400 (was 10), `chartDefragment=true` | **Production** fallback |
+| `Unwrapping_MaxCount4_4k.xml` | unwrap | `run_decimate.py` | `MaxTexturesCount` 4 x 4096, min 512, large-tri thr 1000 | Production (Cesium campaign) |
+| `ModelExportParamsLAS_ProjectOutput.xml` | model export | `ExportDeliverables.bat` (georeferenced) | the dense-PLY profile at coordinate type **1** - the Nira point cloud | **Production** since 2026-10-02 |
+| `ModelExportParamsObj_MetricShifted.xml` | model export | `run_decimate.py` | the Nira OBJ profile, not by parts, type **2** - the Cesium mesh | **Production** since 2026-10-02 |
+| `ModelExportParamsLocal_OBJ_Parts.xml` / `...Local_FBX_Parts.xml` / `...Local_PLY_DensePoints.xml` | model export | `ExportDeliverables.bat` under `RS_ALLOW_UNPINNED_CRS=1` | their georeferenced twin at type **0**, nothing else changed | Local frame only; not publishable |
+| `ModelExportParamsObj_Metric.xml` | model export | `ModelToFinal.bat` (`objmetric`); `run_decimate.py --local-frame` | OBJ, scale 1.0, type 0, `NumberFormat=5` | Local frame only |
+| `FlightLogParamsLocal.xml` | trajectory import | the align workflows, when the caller picks it (`rs_preflight.WORKFLOWS` fallback) | the local-Euclidean template (14-column format `{D1F2A3B4-...}`) | Alternative |
+| `RegistrationExportParams.xml` | registration export | `AlignZone.bat` (`RegistrationParams`, overridden by `RS_REGISTRATION_PARAMS`) | names `calexFileFormatId`, resolved against the install's `calibration.xml` | **Production** |
+| `AppSettingsPins.xml` | app-global pins (not a tool profile; no `id`) | `rs_preflight --pins`, applied by `startRealityScan.bat`, `ModelToFinal.bat`, `RealityScanCLI.run_attach_script` | `appAutoSaveMode=false`, `appQuitOnError=false`, `appProcessActionTime=0`, `appProcessAction=ExecuteProgram`, `appIncSubdirs=true` (`03-...` sec. 10.1) | **Production** since 2026-10-02 |
+| `Unwrapping_Simplified.xml` | unwrap | `AlignImagesFromFolder.bat` (**deprecated** workflow; archived 2026-10-04); since 2026-08-07 `ModelToFinal.bat` for every texture preset but `4x8k`. `GenerateModel.bat` [8/8] until 2026-07-29 (it never references this file now) | same but 1 × 16K | Legacy; superseded by the 4× variant |
 | `ReprojectionParams.xml` | reprojection | `GenerateModel.bat` step [8/8] | **enables colour reprojection** (`allowColor=true`, `enableColor=-1`, `sourceColorLayer=Color8_0`), `normal=2` | **Production** |
-| `ModelExportParamsOBJ_NiraParts.xml` | model export | `ExportDeliverables.bat` | OBJ, **by parts**, png, scale 1.0, number format 6, CRS type 3 — Nira's documented layout | **Production** |
-| `ModelExportParamsFBX_Parts.xml` | model export | `ExportDeliverables.bat` | FBX, **by parts**, materials on, png, scale 1.0 | **Production** |
-| `ModelExportParamsPLY_DensePoints.xml` | model export | `ExportDeliverables.bat` | PLY, **vertex colours on, textures off**, scale 1.0 | **Production** |
-| `ModelExportParams.xml` | model export | `SetVariables.bat` + declared in `ExportDeliverables.bat` | generic v13, scale 100, jpg | Unused as an argument |
-| `ModelExportParamsObj.xml` | model export | **nothing** (`SetVariables.bat` refers to `ModelExportParamsOBJ.xml`, which resolves only because NTFS is case-insensitive — and the variable is never consumed) | OBJ, scale 100, `Unreal` preset, jpg, a `_Normal_0` layer | Unreferenced |
+| `ModelExportParamsOBJ_NiraParts.xml` | model export | `ExportDeliverables.bat` | OBJ, **by parts**, png, scale 1.0, number format 6, CRS type 3 - Nira's documented layout. **Since 2026-10-02**: the owner's 49-key GUI OBJ export with five values changed - `MvsExportRotationX` and `...Y` `-90.0` -> `0.0`, `MvsExportTransformationPreset` `Unity, Unreal` -> `Custom`, `MvsMeshExportTexturing_Unwrap_0` `-1` -> `false`, `MvsMeshExportTileType` `2` -> `0`. Type **2**, jpg, number format 2 and normals / normal layer off are the GUI export's own values, kept (sec. 2.9; `10-...` sec. 13.6) [VERIFIED: `testing/test_export_presets.py::OBJ_DEVIATIONS`; `_gui_reference/export_OBJ.xml`] | **Production** |
+| `ModelExportParamsFBX_Parts.xml` | model export | `ExportDeliverables.bat` | FBX, **by parts**, materials on, png, scale 1.0. **Since 2026-10-02**: type **2** (was 3), normals off, colour layer only - the Unreal profile | **Production** |
+| `ModelExportParamsPLY_DensePoints.xml` | model export | `ExportDeliverables.bat` | PLY, **vertex colours on, textures off**, scale 1.0. **Since 2026-10-02**: type **2** (was 0) - PLY is float32 | **Production** |
+| `ModelExportParams.xml` | model export | `SetVariables.bat` + declared in `ExportDeliverables.bat` | generic v13, scale 100, jpg. Type 3 -> **0** on 2026-10-02 (no preset may carry 3) | Unused as an argument |
+| `ModelExportParamsObj.xml` | model export | **nothing** (`SetVariables.bat` refers to `ModelExportParamsOBJ.xml`, which resolves only because NTFS is case-insensitive - and the variable is never consumed). Since then: `ModelToFinal.bat` export format `obj` | OBJ, scale 100, `Unreal` preset, jpg, a `_Normal_0` layer; completed to all 49 GUI keys 2026-10-02, type 0 - FRAME: LOCAL | Legacy, local |
 | `ModelExportParamsGLB.xml` | model export | `SetVariables.bat` only | GLB, scale 10, rotation X `-90.0`, **embedded jpeg** | Unused |
 | `ModelExportParamsFBX_U1V1.xml` | model export | `SetVariables.bat` only | FBX, tile `_u1_v1`, no materials, 32bppBGRA | Unused |
 | `ModelExportParamsFBX_U1V1_material.xml` | model export | `SetVariables.bat` only | same + materials + normal layer | Unused |
@@ -2055,8 +2191,16 @@ Summary: of 34 profiles, **10 are in the production path** (`AlignmentParams`, `
 `SimplifyNoise`, `SimplifySmooth_80per`, `Texturing_MaxTextureCount4_16k`,
 `Unwrapping_Simplified_4x16k`, `ReprojectionParams`, and the three `ExportDeliverables` model-export
 profiles), **4 belong to the deprecated `AlignImagesFromFolder.bat`** (`SimplifyAutomationParams`,
-`Texturing_HighPolyTexture`, `Texturing_SimplifiedTexture`, `Unwrapping_Simplified`), and the
-remaining **20 are declared-but-unconsumed or entirely unreferenced**.
+`Texturing_HighPolyTexture`, `Texturing_SimplifiedTexture`, `Unwrapping_Simplified`; that
+script was archived on 2026-10-04, leaving the first and third with no reader), and the
+remaining **20 are declared-but-unconsumed or entirely unreferenced**. *(As of 2026-08-04,
+and already wrong then on the texture pair: from 2026-07-31 `GenerateModel.bat` passed
+`Texturing_MaxTextureCount4_8k` and `Unwrapping_Simplified_4x8k`, not the two 16k files,
+which had left the production path that day and left the repo on 2026-10-02 [VERIFIED-as-config:
+`GenerateModel.bat` history]. Since then the adaptive texture
+and unwrap profiles replaced the 4 x 8k pair in `GenerateModel.bat`, the 4 x 8k unwrap staying as its fallback, `ModelToFinal.bat` (2026-08-07) reads the `MaxTextureCount` / `FixedTexelSize` texturing files, and `ExportDeliverables.bat`
+reads four georeferenced profiles plus three local twins; `rs_preflight.WORKFLOWS` is the
+current table.)*
 
 ### 4.2 Which profile to pick when
 
@@ -2067,13 +2211,16 @@ remaining **20 are declared-but-unconsumed or entirely unreferenced**.
 | Knock noise off a high model before texturing | `SimplifyNoise_Params.xml` (70 % rel) | the recipe's step [6/8]; keeps enough density for texture projection |
 | Reduce to a deliverable-sized mesh | `SimplifySmooth_80per_Params.xml` ×N with `-cleanModel` between | gentle passes beat one aggressive one; each is followed by a clean because simplification can reintroduce non-manifold edges. **N is measured, not fixed** — `DecimateComponent.bat` takes a pass count computed as `ceil(log(budget/N₀)/log(0.8))` from `-exportReport`'s `modelTriangleCount`. A fixed ×4 is only 0.8⁴ = 41 %, which left the H2060 components at 2.8–42 M triangles |
 | Hit an exact triangle budget | `Simplify500k_Params.xml` (absolute 500 k) | absolute is Epic's recommended type |
-| Texture a high-poly model | `Texturing_AdaptiveTexel_4k.xml` | `AdaptiveTexelSize` clamps an estimated texel into a range — fine near the subject, coarse elsewhere. **Do not use `Texturing_MaxTextureCount4_16k.xml`**: it is not the adaptive style, and 16K breaches the output cap |
+| Texture a high-poly model | `Texturing_AdaptiveTexel_4k.xml` | `AdaptiveTexelSize` clamps an estimated texel into a range - fine near the subject, coarse elsewhere. **Do not use `Texturing_MaxTextureCount4_16k.xml`**: it is not the adaptive style, and 16K breaches the output cap. *(2026-10-02: `GenerateModel.bat` textures the high-poly source with `Texturing_AdaptiveTexel_8k.xml`; the 16k file is deleted.)* |
 | Deliver a declared texel precision (e.g. 1 cm for an ortho) | `Texturing_FixedTexelSize*.xml` | count follows from the precision, not the other way round |
 | Unwrap a simplified model before reprojection | `Unwrapping_AdaptiveTexel_4k.xml` | must match the texture budget of the source, or reprojection quality is wasted; `-reprojectTexture` **requires** the result model to be unwrapped. The `_4x16k` variant is retained only for reading old projects |
 | Carry a high-poly texture onto a simplified mesh | `ReprojectionParams.xml` | Epic's default has `allowColor=false` and would silently reproject **no colour** |
-| Deliver to Nira | `ModelExportParamsOBJ_NiraParts.xml` | by parts + png + no vertex colours + decimal-6 is Nira's documented expectation; **Nira does not accept PLY point clouds** |
-| Deliver an editable FBX | `ModelExportParamsFBX_Parts.xml` | parts preserved, materials written |
-| Deliver dense coloured geometry for local use | `ModelExportParamsPLY_DensePoints.xml` | run `-calculateVertexColors` first — it colours in memory only, and the workflow deliberately quits without saving |
+| Deliver to Nira | `ModelExportParamsOBJ_NiraParts.xml` | by parts + no vertex colours + no normals + Shifted project output (type 2, rotation 0) is Nira's documented expectation; **Nira does not accept PLY point clouds** |
+| Deliver Nira's point cloud | `ModelExportParamsLAS_ProjectOutput.xml` | type **1**: a LAS reader takes coordinates from the file and never opens the sidecar; LAS integer records keep them exactly. Same session as the mesh - a point cloud joins a Nira asset only in its first upload |
+| Deliver an editable FBX / the Unreal profile | `ModelExportParamsFBX_Parts.xml` | parts preserved, materials written, type 2 with zero rotation; Unreal places the actor from the `.rsInfo` offset (`10-...` sec. 17.5) |
+| Deliver dense coloured geometry for local use | `ModelExportParamsPLY_DensePoints.xml` | run `-calculateVertexColors` first - it colours in memory only, and the workflow deliberately quits without saving. Type 2, never 1: PLY is float32 |
+| Publish one mesh to Cesium ion | `ModelExportParamsObj_MetricShifted.xml` | one OBJ, type 2, rotation 0 - `cesium_placement` places it from the sidecar offset (`cesium_placement.PLACEABLE_MESH_PRESET`); type 0 and 3 are refused |
+| Export a campaign that has NO georeference | the `ModelExportParamsLocal_*.xml` twins (`RS_ALLOW_UNPINNED_CRS=1`, `--local-frame`) | type 0 on purpose; every publisher refuses it |
 | Deliver a single self-contained web asset | `ModelExportParamsGLB.xml` | embedded jpeg textures, Y-up rotation |
 | Deliver UDIM tiles for a DCC pipeline | `ModelExportParamsFBX_UDIM_material.xml` | `MvsMeshExportTileType=2` + materials |
 
@@ -2107,7 +2254,10 @@ trusting a filename.
    [VERIFIED-by-inspection]
 7. **The `s2NNl` keys in `AlignmentParams.xml` are never applied** — the replay loop filters to
    `sfm*` and `lis*` prefixes. Whatever they control is running at instance default.
-   [VERIFIED-by-inspection]
+   [VERIFIED-by-inspection] *(Partly superseded: `AlignZone.bat` applies every key since
+   2026-08-15; `GrowZone.bat`, `CalibCellAlign.bat` and `AlignImagesFromFolder.bat` filtered
+   until 2026-10-03 and carry AlignZone's loop since; `NightGrow.bat` is archived, and so,
+   since 2026-10-04, are `CalibCellAlign.bat` and `AlignImagesFromFolder.bat` - sec. 2.1.)*
 8. **Line endings split the set cleanly into GUI-exported (CRLF) and hand-authored (LF).** LF files:
    `AlignmentParams.xml`, `ModelExportParamsFBX_Parts.xml`, `ModelExportParamsOBJ_NiraParts.xml`,
    `ModelExportParamsPLY_DensePoints.xml`, `SimplifyNoise_Params.xml`,
@@ -2115,7 +2265,69 @@ trusting a filename.
    `Unwrapping_Simplified_4x16k.xml` — exactly the eight files whose provenance is documented as
    hand-derived. **All eight are in the production path and all work**, so LF is harmless in a
    profile (unlike in a `.bat`, where LF intermittently breaks cmd's label search).
-   [VERIFIED-by-probe: line-ending census + production use, 2026-08-04]
+   [VERIFIED-by-probe: line-ending census + production use, 2026-08-04] *(Since 2026-10-02
+   every `.xml` in `Metadata` is CRLF, ASCII and BOM-free, and every comment in it is free of
+   `--` and of double quotes - held by
+   `testing/test_export_presets.py::test_every_preset_keeps_the_shape_both_readers_need`.)*
+9. **Until 2026-10-02 the export presets did not name every key of their dialog, and carried
+   the wrong coordinate type** (type 3 on the Nira OBJ, the Unreal FBX and
+   `ModelExportParams.xml`, type 0 on every other export preset). A key a preset does not name keeps the instance's value
+   (sec. 1.1); NA167 H2075's exports of 2026-10-01 went out in the local frame that way, exit 0
+   [VERIFIED: FINDINGS 2026-10-02]. Fixed by sec. 4.4 and the preset rewrite in `10-...`
+   sec. 13.6.
+
+### 4.4 The GUI reference universes and the preflight manifest
+
+Because a profile governs only the keys it names (sec. 1.1), "is this preset complete?" needs a
+reference for the WHOLE key set of its dialog. There is no schema, so the reference is the
+owner's own GUI export of the dialog, committed **verbatim** to
+`Metadata\_gui_reference\<panel>_<style>.xml` - one file per dialog **and per style**
+[VERIFIED-by-inspection: `_gui_reference/manifest.xml` header] [VERIFIED: the four files are
+byte-identical to the owner's exports of 2026-10-02 - step-2 review,
+`<NA167>/_run/preflight_work/wf1_result.json`]:
+
+| Universe | Keys | Dialog |
+|---|---:|---|
+| `export_OBJ.xml` | 49 | Export model, OBJ (no `id`; coordinate type 2, rotation -90/-90, `Unity, Unreal`, tile type 2, number format 2) |
+| `unwrap_AdaptiveTexelSize.xml` | 13 | Unwrap, `AdaptiveTexelSize` (`{54A4029C-...}`) |
+| `texture_AdaptiveTexelSize.xml` | 23 | Color & Texture, `AdaptiveTexelSize` (`{4458CFAD-...}`) |
+| `simplify_Relative.xml` | 10 | Simplify, relative (`{033AEF62-...}`) |
+
+**Per style, never borrowed.** `unwrapStyle=AdaptiveTexelSize` and `MaxTexturesCount` do not have
+the same keys, so one style's key set is never appended to a preset of another; nor does one export
+format lend keys to another (the FBX profile names no `MvsMeshExportNumberFormat`, an OBJ-only
+key). A preset whose universe is not here yet gets ONE `universe-missing` warning naming the export
+still owed, and its completeness is not checked - never inferred. Owed on 2026-10-02:
+`unwrap_MaxTexturesCount`, `texture_MaxTexturesCount`, `texture_FixedTexelSize`, `export_FBX`,
+`export_PLY`, `export_LAS`, `export_GLB` (and the Reconstruction panel, `03-settings-keys.md`
+sec. 10.6) [VERIFIED: `python -m modules.rs_preflight --check`,
+2026-10-02: 0 BLOCK, 13 WARN, 34 OK]. **A new case is two steps**: drop the GUI export in as
+`<panel>_<style>.xml`, add one manifest row.
+
+**`manifest.xml`** has one `<preset>` row per Metadata file the gate rules on:
+
+```xml
+<preset file="ModelExportParamsOBJ_NiraParts.xml" panel="export" style="OBJ" rules="export" frame="2">
+  <require key="MvsExportRotationX" value="0.0"/>
+  ...
+</preset>
+```
+
+| Attribute | Meaning |
+|---|---|
+| `file` | the preset's file name in `Metadata` (rules apply only to files inside it) |
+| `panel`, `style` | `export` / `unwrap` / `texture` / `simplify` and the dialog's style; together they name the universe `<panel>_<style>.xml` |
+| `rules="strict"` | a missing universe key BLOCKs; `<require>` values are enforced, a drifted one is rewritten |
+| `rules="legacy"` | a missing universe key is a WARN only (the `ModelToFinal.bat` / `run_decimate.py` presets, kept as they have been run) |
+| `rules="export"` | an export profile: coordinate type, completeness and `<require>` values governed by `rs_preflight.EXPORT_PROFILE_SEVERITY` (`BLOCK` since the probe); a drifted type or value is rewritten |
+| `frame="0\|1\|2"` | export rows: the `MvsExportcoordinatesystemtype` the profile must carry. `3` is refused in every params file the gate checks |
+| `<require key value/>` | pins one value. Only owner decisions and values that define what the preset IS are pinned, because every `<require>` is rewritten when it drifts. Values compare as RealityScan reads them: `true` = `0x1` = `-1`, `1` = `1.0` (`rs_preflight.same_value`) |
+
+A rewrite is text-level and verified before it lands - the new text is written beside the file,
+parsed back, and must set exactly the old entries plus the required ones - keeps the pristine file
+once as `<file>.bak`, and is logged `[FIXED]` [VERIFIED-by-inspection: `modules/rs_preflight.py`
+`load_manifest`, `repair_params`, `_tier_params`]. The manifest header also lists the owner
+sign-offs still owed (`10-...` sec. 13.6).
 
 ---
 
@@ -2139,7 +2351,11 @@ Hand-editing a profile is legitimate and this repository does it. The procedure 
    parser).
 5. **Comments are tolerated but must never contain a double quote.** `AlignmentParams.xml` carries
    three comment blocks safely; a `"` inside one would inject garbage into a `-set` through the
-   `delims="` token split.
+   `delims="` token split. **Nor two dashes (`--`)**: XML forbids them inside a comment, the file
+   stops being well-formed, and the gate refuses it - so never quote a command-line flag such
+   as `--local-frame` in a preset comment (sec. 1.1). And **name every key of the dialog**
+   (sec. 4.4): start from the `_gui_reference` export of that dialog and style and change only
+   what the profile must; a key left out is a setting nobody chose.
 6. **Keep the `Configuration id` GUID from the source file.** A profile for the wrong panel has
    uncharacterised behaviour (§1.10).
 7. **Commit it.** A profile is the reproducibility artifact for an operation; a run whose settings
@@ -2157,7 +2373,7 @@ Hand-editing a profile is legitimate and this repository does it. The procedure 
 | `sfmFeatureDetectionQuality` value string | `AlignmentParams.xml` | `RealityScan.FeatureDetector.RSa1` is a live API identifier that happens to contain the product name; renaming it to match repo naming conventions breaks the setting | never rename; same rule as `reader="RealityScan.Import.CSVFlightLog"` |
 | `sfmControPointImageMeasAccuracy` | `AlignmentParams.xml` | Epic's typo is the real key; the corrected spelling does not exist | never "fix" it |
 | `MvsMeshExportEmbeddTxrs` | model export profiles | same — the doubled `d` is the real key | never "fix" it |
-| `MvsExportcoordinatesystemtype` | model export profiles | same — the all-lowercase tail is the real key, unlike every sibling `Mvs*` key | never camel-case it |
+| `MvsExportcoordinatesystemtype` | model export profiles | same - the all-lowercase tail is the real key, unlike every sibling `Mvs*` key. Its VALUE decides the frame (`10-...` sec. 13.5): never `3`; `2` only with rotation `0 0 0`, scale 1 and move 0; `1` for LAS, never for PLY (float32) | never camel-case it; change the value only with the manifest row's `frame` |
 | `writer="cvs"`, `reader="RealityScan.Import.CSVDistanceDefinition"` | install-tree dictionaries | Epic's Help prints `csv` and `…CsvDistanceDefinition`; the installed files use the other spelling and the installed files are what loads | copy the spelling out of the file you are editing, never out of the Help |
 | `boxSideConerIndex` | `.rsortho` | Epic's typo, and the value itself is not analytically derivable — it depends on the region's rotation | obtain by exporting one manually-made projection; reuse the number |
 | `&tab;`, `&quot;optional` | install-tree dictionaries | RealityScan-specific tokens; "fixing" them to standard XML changes the parser's behaviour | leave verbatim |
@@ -2177,7 +2393,7 @@ verification below is an *independent* observation of the operation's output.
 | Simplify | Triangle count of the resulting model, and its part count. A profile that forced a singleton would show 1 part on export — the production profile (`simplPreserveParts=2`) shows 4, which is how the §2.4 contradiction was found. Also confirm a **new** model appeared: simplify never edits in place. | seconds, from the export |
 | Texturing / unwrap | Count and resolution of the emitted texture files. A 4 × 16K budget produces at most four 16384² images. | seconds, `dir` on the export folder |
 | Reprojection | Open one exported texture. `allowColor=false` produces a geometrically valid model with no reprojected colour — and no error. | seconds |
-| Model export | File count and layout: the Nira OBJ profile produces **4 parts + per-part MTL + `u1_v1` textures + `.rsInfo`**. Read the `.rsInfo`'s `<ModelExport>` tag — it echoes the parameters actually used. | seconds |
+| Model export | File count and layout: the Nira OBJ profile produces **4 parts + per-part MTL + `u1_v1` textures + `.rsInfo`**. Read the `.rsInfo`'s `<ModelExport>` tag - it echoes the parameters actually used. *(2026-10-02: one `.rsInfo` per part, sec. 2.9; and the comparison is automated - `python -m modules.export_oracle <folder> --preset <xml> --crs <epsg> --expect-type N`, exit 0 / 2 / 4, run by both export workflows and every export driver - `10-...` sec. 13.5.)* | seconds |
 | Any `-set` key | `-exportGlobalSettings before.rcconfig`, apply, `-exportGlobalSettings after.rcconfig`, diff. Never exercised here, but it is the cheapest general oracle available. | seconds [OPEN] |
 
 The `.rsInfo` echo deserves emphasis: it is the **only** self-describing output in the whole
@@ -2214,7 +2430,15 @@ Before a long run that depends on a profile:
 - [ ] For a model-export profile: `MvsMeshExportInfoFile=true`, and the output extension matches
       the format the profile was exported for.
 - [ ] For a texture/unwrap pair: the unwrap budget matches the texture budget.
-- [ ] No double quote inside any XML comment.
+- [ ] No double quote and no `--` inside any XML comment.
+- [ ] The file names **every key of its dialog** (its `_gui_reference` universe, sec. 4.4) - a key
+      left out keeps the instance's value.
+- [ ] For a model-export profile: the coordinate type is the one its use needs (`2` for a mesh,
+      with rotation `0 0 0`; `1` for a LAS; `0` only for a deliberately local campaign; never `3`).
+- [ ] `python -m modules.rs_preflight --check --workflow <script> [--params <xml>]` reports no
+      BLOCK. The launchers run the same gate before every execution and repair what the policy
+      allows (`03-settings-keys.md` sec. 10.1; `11-automation-patterns.md` sec. 1.3); this is the
+      read-only look first.
 - [ ] The file parses (`System.Xml.XmlDocument.Load` or `xml.etree.ElementTree.parse`), has no BOM,
       and contains no non-ASCII byte.
 - [ ] The file is committed, and its hash is in the run's environment snapshot alongside the tool
@@ -2245,10 +2469,10 @@ placeholder.
 | 13 | `simplPreserveParts`: `0` (Epic) vs `2` (repo) — which value is Disable / Enable / Create a singleton? A 0-based reading makes `2`=singleton, but four `2` passes produced a **4-part** export, so the mapping is wrong somewhere. | simplify a multi-part fixture at 0, 1, 2 (and 3) and count parts on export | minutes each |
 | 14 | `mvsFltSimplificationType` `2` and `3` — which is "Maximum of absolute and relative" and which "Minimum"? | simplify with both Abs and Rel set to values that differ by 10× at type 2 then 3; read the resulting triangle counts | minutes |
 | 15 | `mvsFltBorderDecimationStyle` and `mvsFltReprojectNormal` value↔name mappings | GUI export at each setting, diff | ~1 min each, needs the GUI |
-| 16 | `MvsExportcoordinatesystemtype`: does `0..3` index Grid plane / Project Output / Shifted project output / Same as XMP? | export the same model at each of the four dialog choices and diff the four profiles | minutes, needs the GUI |
-| 17 | `MvsMeshExportNumberFormat` `5` vs `6`. The Help documents *Number format* as a **three-option enum** (Decimal / Scientific / General), which `5` and `6` cannot index — so either the key is not that control, or the enum has hidden members. The repo's `6` was chosen believing it meant six decimals. | export the same model at each of the three dialog choices, diff the three profiles, then compare vertex-coordinate decimal places in the OBJ | minutes, needs the GUI for the diff |
+| 16 | ~~`MvsExportcoordinatesystemtype`: does `0..3` index Grid plane / Project Output / Shifted project output / Same as XMP?~~ **RESOLVED 2026-10-02**: yes, and what each writes is measured (sec. 2.9, `10-...` sec. 13.5) [FINDINGS 2026-10-02 export-frame probe] | - | - |
+| 17 | **Partly resolved 2026-10-02**: `2`/`3` write 6 decimals, `5` full double, `6` exponent notation (sec. 2.9); the GUI labels of the values are still open. `MvsMeshExportNumberFormat` `5` vs `6`. The Help documents *Number format* as a **three-option enum** (Decimal / Scientific / General), which `5` and `6` cannot index - so either the key is not that control, or the enum has hidden members. The repo's `6` was chosen believing it meant six decimals. | export the same model at each of the three dialog choices, diff the three profiles, then compare vertex-coordinate decimal places in the OBJ | minutes, needs the GUI for the diff |
 | 17b | *(new)* What are the keys for the Export-Model controls no repo profile ever set — *Texture maximal side*, *Use pow2 texture size*, *Grayscale quality values*, *Classification export*, *File type* (PLY binary/ASCII), *Output Decimal Precision* (PTX), and the Undistortion / Export-Image groups? | export the dialog from the GUI once with each group enabled and diff | ~5 min, needs the GUI |
-| 17c | *(new)* What is the key for the Unwrap panel's *Defragment charts* control? It is documented in two Help topics and appears in no profile, Epic's or ours. | export the Unwrap panel with it on and off, diff | ~1 min, needs the GUI |
+| 17c | *(new)* What is the key for the Unwrap panel's *Defragment charts* control? It is documented in two Help topics and appears in no profile, Epic's or ours. **Most likely answered 2026-10-02**: the owner's GUI exports of the Unwrap and texture dialogs carry `chartDefragment=true` (`_gui_reference/unwrap_AdaptiveTexelSize.xml`) [INFERRED by name - not toggled] | export the Unwrap panel with it on and off, diff | ~1 min, needs the GUI |
 | 18 | `unwrapFillTextures` (`0x0`/`0x1`) — which dialog control? | GUI export with the control toggled | ~1 min, needs the GUI |
 | 19 | `unwrapMethod` — the value string for "Mosaicing based" | GUI export with the mosaicing method selected | ~1 min, needs the GUI |
 | 20 | `xmpCamera=3` — is 0..3 the draft/exact/locked ladder, and which is 3? | export XMPs at each of the three modes and diff the sidecars' `xcr:PosePrior` | minutes |
@@ -2264,3 +2488,7 @@ placeholder.
 | 30 | Does a profile tolerate a UTF-8 BOM? (Known to break `.complist`.) | prepend a BOM to a copy of `SimplifyNoise_Params.xml` and pass it | seconds |
 | 31 | Is `-importFlightLog` an alias of the documented `-importTrajectory`, or a separate implementation? Six production call sites use the **undocumented** name and nothing has ever used the documented one. | run both on the smoke fixture with the same params XML and diff the resulting prior poses | ~2 min |
 | 32 | Does the whole `-exportRegistration` family (`-exportUndistortedImages`, `-exportSTMap`) share the block-without-params behaviour, or is `-exportRegistration` alone? | delegate `-exportSTMap` with no arguments on the smoke fixture under a watchdog | ~2 min |
+| 33 | Does RealityScan re-read `flightlogs.xml` / `calibration.xml` per import, or only at start? The gate assumes start-only and refuses a reused or attached instance older than a repaired file (sec. 3.7). | repair the file under a running smoke instance, import a log that needs the new format, read `absPrior` / `absu*` from the saved `.rsproj` | ~5 min |
+| 34 | Does RealityScan refuse a params file that is not well-formed (a `--` in a comment), or apply part of it? | pass a copy of a preset with `<!-- -- -->` added to `-exportModel` on the smoke fixture and read the `.rsInfo` echo | seconds |
+| 35 | Are settings keys case-sensitive to the parser? `read_entries` treats `mvsX` and `MvsX` as two keys because it is untested (`03-...` sec. 1.1). | `-set "APPINCSUBDIRS=true"` and watch for `err:7155` or no effect | seconds |
+| 36 | Does RealityScan read past an XML comment in an export, unwrap or texture preset? No such preset with a comment has been through RealityScan; since 2026-10-02 every rewritten export preset and `GenerateModel.bat`'s three texture / unwrap profiles open with one (sec. 1.1; FINDINGS 2026-10-02 [PREFLIGHT] `--` entry) [OPEN]. An export shows a preset not applied through `export_oracle`; the GenerateModel three have no oracle. | the first `GenerateModel.bat` run: confirm 16K pages and the `AdaptiveTexelSize` style in the model report; if wrong, remove the comments | one component |

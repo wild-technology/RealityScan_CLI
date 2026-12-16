@@ -136,7 +136,9 @@ items 6, 11 and 12.
 Judgement gates that are already *data*, not prompts — keep and extend:
 `EVALUATION_READY.txt` (`merge_zones.py:1609`), `features.json`
 `"confirmed": true` (`modules/feature_merge.py:99`, enforced only in
-`testing/run_on2026_run2.py:342`), `align_inputs.json` fingerprints
+`testing/run_on2026_run2.py:342` - since 2026-10-04 in
+`modules/feature_merge.plan_features`, which no production driver calls
+yet: run2 was archived), `align_inputs.json` fingerprints
 (`modules/align_fingerprint.py`).
 
 ### 1.5 The manual UI: `wildscan/`
@@ -203,10 +205,10 @@ provenance tags; `STAGE_ORDER` in `modules/workspace_census.py:41`.
 | Item | Size | Verdict | Reason |
 |---|---|---|---|
 | `wildscan/` + its 2 test files | 224 KB | **delete** (after §1.5 extraction) | the manual UI |
-| `testing/run_on2026_{run2,run3,union,wreck}.py`, `run_workbench_night.py`, `run_calib_ladder.py`, `yellow_filter.py`, `probe_cesium_depth.py` | ~3,400 lines | **archive** → `archive/campaign_drivers/` | finished campaign drivers with hardcoded `M:\` paths; `run_on2026_wreck.py` is declared retired |
+| `testing/run_on2026_{run2,run3,union,wreck}.py`, `run_workbench_night.py`, `run_calib_ladder.py`, `yellow_filter.py`, `probe_cesium_depth.py` | ~3,400 lines | **archive** → `archive/campaign_drivers/` | finished campaign drivers with hardcoded `M:\` paths; `run_on2026_wreck.py` is declared retired. DONE 2026-10-03 for `run_workbench_night.py` and `yellow_filter.py` (with `testing/results/yellow_sample600*.csv`, into `archive/campaign_drivers/results/`): FINDINGS 2026-10-03 [HARNESS], NightGrow.bat archived. DONE 2026-10-04 for the rest (owner answer "yes"; FINDINGS 2026-10-04 [HARNESS]): the four `run_on2026_*.py`, `run_calib_ladder.py` and `probe_cesium_depth.py`, plus the zone_9 harness (`run_zone9_tests.py`, `run_tests.bat`, `preprocess_variants.py`); run2's stage-F policy moved into `modules/feature_merge.plan_features` first, so `test_feature_merge.py` imports no driver |
 | `testing/results/` (4 files) | 240 KB | **archive** | raw campaign data cited by frozen reports |
-| `RS_CLI/Scripts/Probe*.bat` (7), `GuiWorkbench.bat`, `NightGrow.bat`, `CalibCellAlign.bat`, `ComputeModel.bat` | 11 scripts | **archive** → `archive/probes/` | probes and one-offs; production is 10 scripts (below) |
-| `AlignImagesFromFolder.bat` | | keep while `run_zone9_tests.py` lives | its only caller |
+| `RS_CLI/Scripts/Probe*.bat` (7), `GuiWorkbench.bat`, `NightGrow.bat`, `CalibCellAlign.bat`, `ComputeModel.bat` | 11 scripts | **archive** → `archive/probes/` | probes and one-offs; production is 10 scripts (below). DONE 2026-10-03 for `NightGrow.bat`, archived to `archive/legacy_scripts/` (owner answer, broken mode dispatch; FINDINGS 2026-10-03 [HARNESS]); DONE 2026-10-04, also into `archive/legacy_scripts/` rather than `archive/probes/` (owner answer "yes"; FINDINGS 2026-10-04 [HARNESS]), for the seven probes, `GuiWorkbench.bat` and `CalibCellAlign.bat`. `ComputeModel.bat` followed on 2026-10-06 (owner "Accept all three open"; FINDINGS 2026-10-06 [HARNESS]). The untracked `GenerateModel.bat.before-7pass-adaptive` backup stays in Scripts until the 7-pass recipe is committed. Scripts now holds the 10 production scripts and `ProbeExportFrames.bat` |
+| `AlignImagesFromFolder.bat` | | keep while `run_zone9_tests.py` lives | its only caller. DONE 2026-10-04: archived together with `run_zone9_tests.py` (owner answer "yes"; FINDINGS 2026-10-04 [HARNESS]) |
 | `sensorsdb.xml` | 48 KB | **archive** | no code on main reads it |
 | `docs/FRESH_RUN_2026-07-24.md`, `GOAL_VERIFICATION_SESSION.md`, `code-review-2026-07.md`, `MERGE_REWORK_RECOMMENDATIONS.md` | 865 lines | **move** → `docs/history/` | session logs; update `README.md:46` |
 | `docs/COLMAP_CROSSOVER.md`, `COLMAP_FINDINGS_UNIFIED.md` | 588 lines | **move** → `archive/colmap/docs/` | frozen; canonical home is another repo |
@@ -249,7 +251,7 @@ RealityScan_CLI/
 │   └── … (domain modules unchanged)
 ├── modules/realityscan_interface/RS_CLI/{Scripts,Metadata,Errors}   Scripts = 10 production workflows
 ├── docs/  ARCHITECTURE.md · AGENT_OPERATIONS.md · RUN_CHARTER.template.md · rs-reference/ · history/ · handoff/
-├── testing/                      tests + run_zone9 harness + the living *.md plans
+├── testing/                      tests + the living *.md plans (run_zone9 harness archived 2026-10-04)
 └── archive/  colmap/ · campaign_drivers/ · legacy_scripts/ · probes/
 ```
 

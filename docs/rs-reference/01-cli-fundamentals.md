@@ -224,6 +224,28 @@ files from Python (`encoding='utf-8'`, no BOM) or with
 | `exit /b N` inside a multi-statement parenthesised block | returns 0 to the process caller | single-line chains or `goto :fail` |
 | MSYS/Git Bash invoking a `.bat` | mangles cmd switches (`/c` → `C:\`) | invoke via PowerShell, `cmd //c`, or (as the Python layer does) `subprocess.Popen([script_path] + args)` with no explicit `cmd /c` prefix [VERIFIED: `realityscan_cli.py` comment] |
 | Console-subsystem children under a windowless parent | each pops a visible console window — hundreds over a long run | `CREATE_NO_WINDOW` on every helper subprocess; a GUI-subsystem host (`wscript.exe`) for hooks fired by RealityScan [VERIFIED: FINDINGS 2026-07-23] |
+| A **negative** exit code | `if errorlevel 1` is false for it, so a crashed child is waved through (measured 2026-10-02: a child exiting -5) | map anything below 1 to a positive code before testing; prove an interpreter with `if errorlevel 1 ...` **and** `if not errorlevel 0 ...` [VERIFIED: `SetVariables.bat`; `12-...` `F-92`] |
+| A real variable named `ERRORLEVEL` in the shell | shadows cmd's dynamic `%errorlevel%` in every script started from it (a gate exiting 4 read as 0) | `SetVariables.bat` removes it first, with a warning [VERIFIED: `SetVariables.bat`; `F-93`] |
+| `set NAME=value && script.bat` | stores `value ` with the trailing space | quote the assignment (`set "NAME=value"`); readers of a switch take one `for /f` token and nothing after it [VERIFIED: `SetVariables.bat`; `F-94`] |
+| A Python interpreter that is itself a `.bat` shim (pyenv-win) | invoked without `call`, it never returns and the workflow ends there with exit 0 | always `call %RS_PYTHON_CMD% ...`, errorlevel into a variable before `popd` [VERIFIED: `SetVariables.bat` contract; `F-95`] |
+
+**The `SetVariables.bat` contract (2026-10-02).** Every workflow script calls it first, and it
+now ends in the **preflight gate** (`python -m modules.rs_preflight --gate`), so a hand-run
+`.bat` is checked exactly like a Python-launched one. The caller sets
+`RS_WORKFLOW=%~nx0` (scopes the gate to that script's row of `rs_preflight.WORKFLOWS`;
+unset = base scope), sets `RS_PREFLIGHT_MODE=attach` only if it attaches, and stops on
+`if errorlevel 1 exit /b %errorlevel%`: `1` no `RealityScan.exe`, `2` blocked, `3`
+RealityScan absent, `4` the gate was asked wrongly, `5` the gate could not run. The
+interpreter is `RS_PYTHON`, then `py -3`, then `python`, each proven with
+`-c "import sys"` (the Microsoft Store `python` stub runs nothing). Boot vs reuse is
+MEASURED with `-getStatus`, never taken on trust. The one bypass is `RS_PREFLIGHT=off`, decided
+before any interpreter is looked for; there is deliberately no "already gated" variable. It
+leaves `RS_REPO_ROOT`, `RS_PF_RC` (the gate's own exit code: `0` only when it ran and passed
+in this call) and `RS_PYTHON_CMD` (empty unless the gate passed) for `startRealityScan.bat`.
+Called as `startRealityScan.bat gated` it takes `RS_PF_RC=0` as the evidence and refuses to
+start without it (unless bypassed); called without the argument it runs `SetVariables.bat` and
+the gate itself - an argument, unlike a variable, cannot be left behind in a shell
+[VERIFIED-by-inspection: `SetVariables.bat` and `startRealityScan.bat` headers].
 
 ### 2.6 What happens on argument errors
 
@@ -675,6 +697,17 @@ Two notes on this branch:
   only as an optional *parameter of `-load`*, and there is no `-deleteAutosave` command in the master
   table. Whether it is accepted, ignored, or reported as an unknown command has never been observed —
   the branch is not exercised in the Python-driven path. [OPEN, §18-Q4]
+- **Since 2026-10-02 the reuse branch re-pins and is gated.** After the scene reset and a double
+  `-waitCompleted` it runs `:applyPins reuse` - the app-global pins of
+  `Metadata\AppSettingsPins.xml`, one verified `-set` each, under the default repair policy
+  `auto` only (`03-settings-keys.md` sec. 1.6, 10.1). `SetVariables.bat` measures boot vs
+  reuse before the preflight gate, and an instance that started answering after a boot verdict
+  is not reused (`:reuseOnBootVerdict`): a running instance is judged differently
+  [VERIFIED-by-inspection: `startRealityScan.bat`] - the gate cannot assume it sees an
+  install format file repaired under it, so a reuse or attach run that names such a format
+  BLOCKs (`instance-restart`). Whether a running instance re-reads the file before it
+  restarts is not established [OPEN: FINDINGS 2026-10-02 [PREFLIGHT] "Does a running
+  RealityScan re-read `flightlogs.xml`?"; `09-xml-parameter-files.md` sec. 3.7].
 
 ### 7.4 Shutdown and shutdown verification
 
@@ -1435,7 +1468,8 @@ Two conventions in that file are easy to break by accident:
 - **`ErrorsFile` is *not* set here.** Each workflow script defines
   `set "ErrorsFile=%ErrorPath%\errors_%RS_INSTANCE%.txt"` itself
   (`AlignZone.bat` line 35, `MergeZoneComponents.bat`, `ExportDeliverables.bat` line 42,
-  `AlignImageList.bat` line 21, `AlignImagesFromFolder.bat` line 34). A new workflow that calls
+  `AlignImageList.bat` line 21, `AlignImagesFromFolder.bat` line 34 - those two now archived in
+  `archive/legacy_scripts/`, the second on 2026-10-04). A new workflow that calls
   `SetVariables.bat` and then uses `:run` without defining `ErrorsFile` gets an empty path, the
   `if exist` test never fires, and **every operation reports success regardless of what happened.**
   [VERIFIED-by-inspection, 2026-08-04]

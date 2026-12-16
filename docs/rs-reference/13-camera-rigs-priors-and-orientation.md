@@ -1275,6 +1275,14 @@ hardness was tuned on the assumption that the accuracies bounded the trust envel
 Fix: send the documented `sfm*` names explicitly.
 [VERIFIED: code reading of `AlignZone.bat` + `AlignmentParams.xml`, SURVEY_settings §11.3]
 
+**SUPERSEDED (2026-10-03).** Every align script now replays all 35 entries (AlignZone.bat
+since 2026-08-15, the other three since 2026-10-03; `07-alignment.md` sec. 2.6), so the
+`s2NNl` ids are applied. And the values were loosened the same day (owner decision: never
+tighter than the evidence): camera prior X/Y/Z are now `10.0 / 10.0 / 20.0` m - RealityScan's
+own defaults - and defined distance `0.1`, so the "intended non-default accuracies" above no
+longer exist (`07-alignment.md` sec. 3.2; FINDINGS 2026-10-03 [OWNER] prior accuracies
+loosened). The slot mapping stays [INFERRED].
+
 **Reading the applied accuracy back.** The report variables `priorErrorX`, `priorErrorY`,
 `priorErrorZ` and `priorError3D` are defined as "a prior position X/Y/Z accuracy" per
 camera. [OFFICIAL: appbasics/reports_fav_cameras] A one-line `$ExportCameras` template
@@ -1910,6 +1918,11 @@ legacy dataset by tens of degrees. `MOUNTS` in
 
 [VERIFIED-by-inspection + pinned by `testing/test_rig_mounts.py`, values in force 2026-07-26]
 
+[DECIDED - owner, 2026-10-06] The three legacy pitch accuracies (were 10 / 10 / 5, below
+the 15 deg of the 2026-07-26 orientation decision, which did not address them) are 15 deg;
+tilts unchanged (HANDOFF 2026-10-03 decision 9; FINDINGS 2026-10-06; `07-alignment.md`
+sec. 3.2, 6.4; `testing/test_alignment_accuracies.py` pins them exactly).
+
 **The fallback for a family with no measured mount (2026-08-31, owner-stated).**
 A family that resolves to `None` above no longer writes an empty pitch. It takes
 the house convention: **10° down from the vehicle forward axis, claimed at 30°
@@ -2104,19 +2117,23 @@ RealityScan.exe -delegateTo RS1 -importFlightLog ^
     "F:\na156_h2024\batched_images_by_zone\zone_3\flight_log_4Q_UTM.txt" ^
     "F:\na156_h2024\ab_position_only\zone_3\FlightLogParams_4Q.xml"
 
-:: 4. -align takes NO parameters in 2.x. Apply every sfm*/lis* key first.
-::    Delegated commands queue FIFO, so the sets execute before the align;
-::    they are instant and need no completion wait.
+:: 4. -align takes NO parameters in 2.x. Apply every key of AlignmentParams.xml
+::    first (values as the file carries them on 2026-10-03). Delegated commands
+::    queue FIFO, so the sets execute before the align; they are instant and
+::    need no completion wait.
 RealityScan.exe -delegateTo RS1 -set "sfmEnableCameraPrior=true"
 RealityScan.exe -delegateTo RS1 -set "sfmDistortionModel=Division"
 RealityScan.exe -delegateTo RS1 -set "sfmCameraPriorWeight=10.0"
 RealityScan.exe -delegateTo RS1 -set "sfmCameraPriorWeightOrientation=10.0"
-RealityScan.exe -delegateTo RS1 -set "sfmCameraPriorAccuracyYaw=10.0"
-RealityScan.exe -delegateTo RS1 -set "sfmCameraPriorAccuracyPitch=10.0"
-RealityScan.exe -delegateTo RS1 -set "sfmCameraPriorAccuracyRoll=10.0"
+RealityScan.exe -delegateTo RS1 -set "sfmCameraPriorAccuracyYaw=15.0"
+RealityScan.exe -delegateTo RS1 -set "sfmCameraPriorAccuracyPitch=30.0"
+RealityScan.exe -delegateTo RS1 -set "sfmCameraPriorAccuracyRoll=15.0"
 RealityScan.exe -delegateTo RS1 -set "sfmDetectorSensitivity=Ultra"
 RealityScan.exe -delegateTo RS1 -set "sfmImagesOverlap=Medium"
-:: ...plus the rest of AlignmentParams.xml, sfm*/lis* only
+:: ...plus EVERY other entry of the file, the s2NNl accuracy ids included: an
+::    sfm*/lis*-only filter left them unapplied (sec. 7.2 and its SUPERSEDED note).
+::    Copy AlignZone.bat's all-keys loop rather than hand-writing this list:
+::    until 2026-10-03 it carried yaw/pitch/roll 10 against the file's 15/30/15.
 
 RealityScan.exe -delegateTo RS1 -align
 

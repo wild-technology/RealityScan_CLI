@@ -111,6 +111,9 @@ This repository has driven `-importFlightLog <log> <params.xml>` in production s
 `MergeZoneComponents.bat`, `SequentialAlignGrow.bat`, `AlignImagesFromFolder.bat`. The
 string `importFlightLog` does not appear anywhere in the 2.2 Help.
 [UNDOCUMENTED / VERIFIED: those six scripts; FINDINGS 2026-07-21; SURVEY_commands.md]
+(Three of the six are archived in `archive/legacy_scripts/` - `AlignImageList.bat` and
+`SequentialAlignGrow.bat` on 2026-08-07, `AlignImagesFromFolder.bat` on 2026-10-04; the live
+call sites are `AlignZone.bat`, `GrowZone.bat` and `MergeZoneComponents.bat`.)
 
 Circumstantial support that they are the same implementation: the process ID for the
 trajectory import is named `20598 IMPORT_FLIGHT_LOG` even though the documented command is
@@ -721,15 +724,20 @@ Two independent sources of prior accuracy exist:
 under generated ids, not their documented names. In this repo's `AlignmentParams.xml` they
 appear as:
 
-| Exported id | Value | [INFERRED] documented equivalent |
+| Exported id | Value since 2026-10-03 (was) | [INFERRED] documented equivalent |
 |---|---|---|
-| `s235l` | `5.0` | `sfmCameraPriorAccuracyX` |
-| `s236l` | `5.0` | `sfmCameraPriorAccuracyY` |
-| `s237l` | `0.5` | `sfmCameraPriorAccuracyZ` |
+| `s235l` | `10.0` (`5.0`) | `sfmCameraPriorAccuracyX` |
+| `s236l` | `10.0` (`5.0`) | `sfmCameraPriorAccuracyY` |
+| `s237l` | `20.0` (`0.5`) | `sfmCameraPriorAccuracyZ` |
 | `s251l` | `0.05` | `sfmControlPointXAccuracy` |
 | `s252l` | `0.05` | `sfmControlPointYAccuracy` |
 | `s253l` | `0.1` | `sfmControlPointZAccuracy` |
-| `s254l` | `0.001` | `sfmDefinedDistanceAccuracy` |
+| `s254l` | `0.1` (`0.001`) | `sfmDefinedDistanceAccuracy` |
+
+The values were loosened on 2026-10-03 (owner decision: no stated accuracy tighter than the
+evidence; each global is the larger of RealityScan's default and the loosest per-image value
+the flight-log writers state - `07-alignment.md` sec. 3.2, FINDINGS 2026-10-03 [OWNER] prior
+accuracies loosened). The analysis below is of the file as it stood on 2026-08-04.
 
 The identification is [INFERRED] from slot order and from the values matching the documented
 defaults (`0.05 / 0.05 / 0.10` for control points). None of the `s###l` strings occurs in the
@@ -751,6 +759,15 @@ prior *hardness* (`sfmCameraPriorWeight=10.0`) was tuned on the assumption that 
 accuracies bounded the trust envelope. **Fix:** emit the documented `sfm*` names explicitly,
 e.g. `-set "sfmCameraPriorAccuracyZ=0.5"`. [VERIFIED: code reading of `AlignZone.bat`
 lines 85–88 against `AlignmentParams.xml`, 2026-08-04]
+
+**SUPERSEDED (2026-10-03).** The filter is gone: AlignZone.bat replays every entry since
+2026-08-15, and GrowZone (with CalibCellAlign / AlignImagesFromFolder until they were
+archived, 2026-10-04) carries the same all-keys
+loop since 2026-10-03 (35 of 35 `-set` pairs, `07-alignment.md` sec. 2.6), so the `s###l`
+ids now DO reach the instance - whether each lands on the slot inferred above is still
+[INFERRED] (`03-settings-keys.md` sec. 4.4 has the probe). The values they carry are the
+loosened ones in the table above (X/Y/Z `10.0 / 10.0 / 20.0`, defined distance `0.1`), not
+the `5.0 / 5.0 / 0.5` and `0.001` this paragraph describes.
 
 **The asymmetry that makes this easy to misread.** The filter keeps any key starting `sfm`
 or `lis`, so `AlignmentParams.xml`'s **orientation** accuracies *are* applied —
@@ -801,8 +818,10 @@ alt_acc   = 1.0    # metres
 yaw_acc   = 15.0   # degrees
 roll_acc  = 15.0   # degrees
 pitch_acc = MOUNTS[family]['p_acc']   # 30.0 zeuss, 15.0 wca_port/wca_cinema,
-                                      # 10.0 legacy_camupper/cammid, 5.0 legacy_camlower,
-                                      # 10.0 fallback for an unknown mount
+                                      # 15.0 legacy_camupper/cammid/camlower
+                                      # (owner 2026-10-06, HANDOFF 2026-10-03
+                                      # decision 9), 30.0 for an
+                                      # unmeasured mount (ASSUMED_MOUNT_DEFAULTS)
 ```
 
 - [OPEN] The intermediate accuracy ladder (3 / 3 / 0.5 and 5 / 5 / 1) was queued and never
@@ -847,6 +866,16 @@ Worked examples, all round-tripped through the generator [VERIFIED: FINDINGS 202
 | `flight_log_NA173_H2103a_57S_UTM.txt` | 57, S | 32757 | `+proj=utm +zone=57 +south +datum=WGS84 +units=m +no_defs` | `epsg:32757 - WGS 84 / UTM zone 57S` |
 | `flight_log_4N_UTM.txt` | 4, N | 32604 | `+proj=utm +zone=4 +datum=WGS84 +units=m +no_defs` | `epsg:32604 - WGS 84 / UTM zone 4N` |
 
+**[SUPERSEDED] - the `57S` row is WRONG for the code as it stands.** The tag letter is an
+**MGRS latitude band**, not a hemisphere: bands `C`-`M` are southern, `N`-`X` northern, and
+band `S` is 32-40 **N**. `crs_for_flight_log('flight_log_NA173_H2103a_57S_UTM.txt')` returns
+**`EPSG:32657`** (north, no `+south`); a southern zone 57 dive at ~9 S is band `L`
+(`flight_log_..._57L_UTM.txt` -> `EPSG:32757`). The hemisphere notation "2S" that
+ROVDataConcat writes means SOUTH, the MGRS band `S` means north, and **both notations are
+live in this pipeline** [VERIFIED: FINDINGS 2026-09-02 "TRAP found while testing";
+`modules/flight_logs.py` `_SOUTH_BANDS` / `_NORTH_BANDS`, re-run 2026-10-02]. Name a log by
+its MGRS band, and read a hemisphere letter from any other source as exactly that.
+
 The generated PROJ strings are **byte-identical to `epsg.xml`'s own `params` attribute** for
 those codes — confirmed by direct read of the shipped database:
 
@@ -858,6 +887,141 @@ those codes — confirmed by direct read of the shipped database:
 ```
 
 [VERIFIED-by-inspection: `C:\Program Files\Epic Games\RealityScan_2.2\epsg.xml`, 2026-08-04]
+
+**The zone tag also pins the PROJECT and OUTPUT coordinate system** (since 2026-09-02): the
+align module derives `RS_PROJECT_CRS=epsg:<code>` from the tag, and `AlignZone.bat` issues
+`-setProjectCoordinateSystem` and `-setOutputCoordinateSystem` with it **before**
+`-importFlightLog` - the order Epic's Help gives (sec. 3.2). A log with no tag is a
+local-frame campaign: the align module then refuses a params template that declares UTM
+(`flight_logs.ensure_frame_match` - "proceeding with the template's placeholder zone is the
+NA173 silent mis-import") [VERIFIED: FINDINGS 2026-09-02 [NA165] "FIXED: pin the
+project/output CRS at flight-log import"; `realityscan_interface.py`, `AlignZone.bat`].
+
+#### 2.11.1 The hemisphere trap: an alignment georeferenced in the other half of its zone (NA167 H2075)
+
+A UTM zone's north and south projections are the same transverse Mercator - identical in
+easting and exactly **10,000,000 m** apart in northing (the southern false northing). So
+coordinates of one hemisphere imported under the other's zone **import cleanly, align
+cleanly, and export cleanly**: relative geometry is right, and the survey sits 90 degrees of
+latitude away.
+
+**Signature** (NA167 H2075, a 53N dive at ~5.67 N, 133.95 E) [VERIFIED: FINDINGS
+2026-10-02 "The NA167 alignments are georeferenced in the SOUTHERN hemisphere"]:
+
+- a type 1 OBJ exported with project and output CRS pinned to `epsg:32653` writes
+  `v 383675.571668 -9372946.234708 -1245.089686` - **a northing of about -9.37 M in 53N**,
+  where the dive's nav (`flight_log_53N.txt`) puts that seafloor at north ~627,054. The
+  difference is exactly 10,000,000 m;
+- every type 2 sidecar of the dive records the same displacement: 048's offset is
+  (383676.588, **-9372945.934**, -1246.136), 108's (384046.269, -9372701.980, -1050.301)
+  [probe `a_*_t2_r0`, `b_obj_t2_second`];
+- read in EPSG:32653 that is **84.306 S, 124.440 E**; a type 3 (ECEF) export of component
+  108 decodes to 84.304 S, 124.477 E, height -1045 m, and the same ECEF point re-projected
+  into **EPSG:32753** (UTM 53 SOUTH) is E 384045.81 / N 627301.21 - the nav's own numbers.
+  The 53N flight-log coordinates were imported under a `+south` zone 53 coordinate system.
+
+**What it does.** Every type 1 / type 2 export carries that position whatever its preset -
+re-exporting reproduces it. Relative geometry is sound (the projection is conformal over a
+1 km site and the scale factor depends only on distance from the central meridian, the same
+in both readings). Orientation priors were imported with `ifUseOriAcc=true` and 5-degree yaw
+accuracy, and grid convergence at 84.3 S is about 10 degrees against about 0.1 at the site,
+so if RealityScan reads yaw against true north the yaw priors disagreed with the position
+priors by ~10 degrees during alignment [OPEN - alignment quality, not placement]. How the
+alignment came to be imported under 53 SOUTH is not recorded [OPEN]: `flight_log_53N.txt`
+carries no `_UTM` tag, so no CRS was derived from it, and the current align module would have
+refused it against the UTM template; the FlightLogParams template itself carries
+`+proj=utm +zone=57 +south`.
+
+**The fix was an owner decision, made BEFORE any re-export** [FINDINGS 2026-10-02]: (A) export
+with the project and output CRS pinned to **EPSG:32753** and relabel the result EPSG:32653
+(exact for easting and northing; heights unchanged), or (B) import the flight log into the
+alignments again under EPSG:32653 and re-georeference. **On 2026-10-03 the owner chose (A)**
+[VERIFIED: FINDINGS 2026-10-03 [NA167 H2075] "Remedy (A): what a 53S export writes, and the
+sanctioned relabel"].
+
+**Remedy (A), as it is done.** An export pinned to EPSG:32753 that KEEPS its 32753 label
+still fails every check (north 627,054 under 32753 is 84.3 S, outside that zone's area of
+use); it passes only once its labels say EPSG:32653. That edit of RealityScan's own record is
+sanctioned ONLY through `modules/hemisphere_relabel.py`, only on an explicit request, never
+by hand:
+
+- `py -3.13 modules/export_deliverables.py ... --relabel-to epsg:32653 --flight-log
+  <dive>\raw\nav\flight_log_53N.txt --relabel-reason TEXT [--keep-project]` pins the
+  export to the twin (`RS_PROJECT_CRS=epsg:32753`), relabels every format folder, then
+  verifies under EPSG:32653 with the nav envelope (`10-...` sec. 13.7);
+- by hand, per folder: `py -3.13 -m modules.hemisphere_relabel <folder> --from epsg:32753
+  --to epsg:32653 --reason TEXT --flight-log TXT [--dry-run] [--json]`; `--undo` restores
+  the originals byte-identically from `<folder>\hemisphere_relabel.json` (who, why, when,
+  every file's sha256 before/after and the exact strings or LAS bytes replaced), and
+  removes the tool's own leftover `*.relabel-tmp` files, record or not.
+- The flight log and the reason are REQUIRED on both routes (review 2026-10-03). Without
+  the nav a wrong ZONE relabels clean: `--relabel-to epsg:32654` for the zone 53 dive pins
+  32754, RealityScan reprojects the survey there (E 319060.7 / N 611546.5 for 048 - 84.3 S
+  read as labelled, so no position check objects), and relabelled 32654 it is 5.530 N,
+  139.367 E: inside that code's area of use, 600 km east of the site. And a default reason
+  would put NA167's decision into the record of any dive [VERIFIED: FINDINGS 2026-10-03
+  [NA167 H2075] "Review of the relabel"].
+
+What it edits, measured on the relabel proof (2026-10-03): in each `.rsInfo` only the three
+labels - the name (`epsg:32753 - WGS 84 / UTM zone 53S`), the PROJ string (written as a CHILD
+ELEMENT `<globalCoordinateSystem>+proj=utm +zone=53 +south ...</globalCoordinateSystem>` under
+32753, as an ATTRIBUTE under 32653) and the WKT (`Zone_53S`, `False_Northing` 10000000.0) -
+with every other byte kept, including the `-0` in `transformToModel` (`1 0 0 383676.587746766
+0 1 -0 627054.065523816 ...`); in a type 1 LAS only the 8-byte GeoTIFF false northing (key
+3083 -> GeoDoubleParams index 4: 10000000.0 under 53S, 0.0 under 53N, the only GeoKey
+difference). OBJ, FBX and PLY carry no CRS of their own. The export oracle then reports
+one `relabelled-hemisphere` WARN per record, and BLOCKs a file edited, added or lost
+(`relabel-missing`) after the relabel. It also holds every georeferenced LAS to the
+coordinate system the LAS itself carries - its GeoKeys, which a LAS reader places the cloud
+by without ever opening the sidecar: a sidecar relabelled without its LAS is
+`las-crs-mismatch` (it verified 0 BLOCK, 0 WARN before review 2026-10-03).
+
+Two guards are the tool's own: a zone-tagged flight log naming the twin is refused (the
+alignment is right; cause `label` below), and an export that is a plausible place under its
+current label (any northern dive above ~10 N with the same mistake reads as a real southern
+position) is relabelled only with a zone-tagged flight log naming the target - NA167 passes
+without one because, read as 53S, it sits at 84.3 S. NA167's `flight_log_53N.txt` is
+untagged, so `--crs epsg:32753` is not refused at the export there either.
+
+**What the area-of-use test cannot catch: a wrong ZONE.** A type 2 offset in UTM metres
+lies inside the area of use of every zone of its hemisphere, so an export labelled with the
+wrong zone of the right hemisphere passes it; only the nav envelope of the dive's flight
+log, or the dive's own CRS from a zone-tagged log, catches it [VERIFIED: same entry, fourth
+bullet]. `ExportDeliverables.bat`'s tail oracle gets `--crs %RS_PROJECT_CRS%` and no flight
+log unless `RS_EXPORT_FLIGHT_LOG` is set (the driver sets it under `--relabel-to` only), so a
+wrong `RS_PROJECT_CRS` zone passes there; the Python driver's re-verification with
+`--flight-log` is the check that sees it (`10-reconstruction-texturing-export.md` sec. 13.7).
+
+**How the tools now diagnose it** [VERIFIED-by-inspection: `modules/cesium_placement.py::
+diagnose_hemisphere`, `HemisphereMiss`, `HEMISPHERE_CAUSES`]. When coordinates under a UTM
+label fail the area-of-use test (and the nav envelope padded 25 m, when a flight log is given)
+but pass it with the northing moved by 10,000,000 m - up under a north label, down under a
+south one, easting unchanged - the refusal says so, with the latitude the export really sits
+at and the other-hemisphere EPSG code. It distinguishes two mistakes that write the SAME
+numbers:
+
+| `cause` | Meaning | Decided by | Remedy the refusal gives |
+|---|---|---|---|
+| `import` | the alignment was georeferenced in the other hemisphere (NA167) | a zone-tagged flight log naming the zone the export is labelled with, **or** a position as written that is outside the other twin's area of use too (NA167: 84.3 S, past 80 S) | (A) or (B) above - for NA167 the owner chose (A), `--relabel-to`; "re-export" is never offered |
+| `label` | the alignment is right; the export was pinned to the wrong twin of the dive's zone (a stale `RS_PROJECT_CRS` or a hand-typed `--crs`; NA165 H2060 went out labelled 55N for a 2S dive) | a zone-tagged flight log naming the twin | export again under the twin; do NOT relabel or re-georeference |
+| `either` | nothing given separates them (no zone-tagged log) | - | check `label` first: (A) or (B) applied to a correct survey would put it 10,000 km off, where every later check accepts it |
+
+It surfaces as BLOCK `wrong-hemisphere` in `python -m modules.export_oracle` (exit 2, so
+`ExportDeliverables.bat` exits 6), as a `publish_nira.py` refusal, as a `PlacementError` in
+`publish_cesium.py` (exit 2), and as frame `OTHER HEMISPHERE` in the export-frame probe report.
+It stays silent on a genuine miss - another dive's nav, a local frame, a non-UTM CRS. Detection
+test, seconds, read-only:
+
+```bat
+py -3.13 -m modules.export_oracle <exports>\<comp>\obj --preset <Metadata>\ModelExportParamsOBJ_NiraParts.xml ^
+    --crs epsg:32653 --flight-log <dive>\flight_log_53N_UTM.txt --expect-type 2
+```
+
+**Prevention.** Name every flight log `flight_log_<zone><band>_UTM.txt` with its MGRS band:
+the tag then derives the CRS the import is pinned to, it is the INDEPENDENT evidence the
+diagnosis uses (`dive_crs`), and `modules/export_deliverables.py::resolve_frame` lets a
+zone-tagged log override an inherited `RS_PROJECT_CRS` and refuses an explicit `--crs` that
+disagrees with it.
 
 `find_flight_log(*directories)` is the **only** sanctioned way for any stage to locate a log
 on disk. It searches every candidate directory for `flight_log*_UTM.txt` first, then falls
@@ -1101,6 +1265,16 @@ The model/registration export dialogs offer their own coordinate-system choice
 | **Shifted project output** | Project Output, translated to the centre of the scene |
 | **Same as XMP** | whatever CRS the XMP metadata export used; available for non-georeferenced models too |
 
+They are `MvsExportcoordinatesystemtype` `0`, `1`, `2`, `3` in that order, and what each one
+WRITES is now measured (`10-reconstruction-texturing-export.md` sec. 13.5): `0` the local scene
+frame under the project's CRS label (it places nothing - NA167's 2026-10-01 exports), `1`
+full CRS coordinates in the file, `2` centred vertices with a **per-component** offset recorded
+only in the `.rsInfo`, `3` (no longer offered by the 2.2 dialog) Earth-centred coordinates under
+a stale label [VERIFIED: FINDINGS 2026-10-02 export-frame probe; 2026-09-01]. A rotation on a
+type 2 export permutes the offset (sec. 3.6). **Pin the project and output CRS before any
+georeferenced export**: the label every `.rsInfo` carries is whatever the project holds
+(`10-...` sec. 13.7).
+
 The GCP export offers the same three geo options (Grid plane / Project output / Shifted
 project output), and "each ground control point has its own coordinate system and the
 exporter transforms coordinates from this coordinate system to the one selected".
@@ -1240,6 +1414,24 @@ The only safe reading is the one in the file: parse `<transformToModel>` and
 validate it (§9 and `09-xml-parameter-files.md` §1.6.1) rather than trusting
 that "georeferenced export" means "vertices in the CRS".
 [VERIFIED: FINDINGS 2026-08-31]
+
+**Settled by the export-frame probe (2026-10-02)** - one session, 40 exports of NA167 H2075
+components 048 and 108, CRS pinned to `epsg:32653` [VERIFIED: FINDINGS 2026-10-02;
+`probe_report.md` tables (a) and (b)]:
+
+| export | `settingsRotation` | `exportCoordinateSystemType` | frame |
+|---|---|---|---|
+| any format, Grid plane | `0 0 0` (at `-90 -90 0` the attribute is a bare axis permutation) | `0` | **local**, no offset in `transformToModel`: places nothing |
+| any format, Project output | `0 0 0` | `1` | global, identity `transformToModel` |
+| any format, Shifted project output | `0 0 0` | `2` | **centred**; offset `1 0 0 E 0 1 0 N 0 0 1 Z 0 0 0 1` in the `.rsInfo`, one per component |
+| any format, Shifted project output | `-90 -90 0` | `2` | **permuted**: matrix `0 0 1 E 1 0 0 N 0 1 0 Z 0 0 0 1`, vertices far from zero (048: x ~9.76 M, a number made of 048's own offset); the probe resolves it as `row-major/Mv/perm(1, 2, 0)`, the NA168 reading - the shape of the NA168 row above, whose vertices sat ~350 km from its site. Placeable only through that reading; never a deliverable |
+| repo `ModelExportParamsOBJ_NiraParts.xml` since 2026-10-02 | `Custom`, `0 0 0` | `2` | centred, as row 3 |
+
+So the NA168 H2080 export was a **rotated type 2** export, and the 2026-10-01 NA167 exports
+(type 0 presets) were local - the failure that started the probe (`12-...` `F-89`). A
+georeferenced deliverable needs type 2 with zero rotation (meshes, dense PLY) or type 1 (LAS),
+and the coordinates themselves still have to land where the dive was: the probe's type 1 and
+type 2 exports landed in the other hemisphere (sec. 2.11.1).
 
 ## 4. Ground control points and control points
 
@@ -2063,6 +2255,8 @@ Caution when reading `-printReport`: it "does not work with delegation".
 | Zone align "succeeds" in ~25 s; every log row reported not in the scene | `-addFolder` did not recurse; the scene is empty | `-set "appIncSubdirs=true"` before every `-addFolder` [VERIFIED: FINDINGS 2026-07-23] |
 | Import reports failure, result `2181038335` / `0x820000FF`, but the log says `Trajectory imported successfully.` | `err:18002` — rows reference images not in the scene | filter the log to the scene, or use the tolerant runner of §2.6 |
 | Everything imports cleanly but the scene sits in the wrong place on Earth | `CoordinateSystemFlightLog` zone/hemisphere ≠ the log's actual zone | generate the params XML from the log filename tag (§2.11); never hand-edit |
+| Every georeferenced export of a dive sits exactly **10,000,000 m** of northing away from the dive's nav in its own zone - e.g. N -9,372,946 under `epsg:32653` for a 5.7 N site - and `export_oracle` / `publish_cesium` refuse it as `wrong-hemisphere` | the alignment was georeferenced in the OTHER hemisphere of the zone (53N numbers imported under 53 SOUTH), or the export was pinned to the wrong twin | sec. 2.11.1: settle which with a zone-tagged flight log, then the owner's remedy - never "re-export" alone [VERIFIED: FINDINGS 2026-10-02] |
+| A georeferenced export lands on the equator (easting ~0, northing ~0) or the CRS label is right and the vertices are metres around zero | coordinate type `0` (Grid plane) in the export preset - the label is carried along, the frame is local | type 2 preset with zero rotation, project/output CRS pinned (sec. 3.6; `12-...` `F-89`) [VERIFIED: FINDINGS 2026-10-02] |
 | Orientation priors and per-image accuracies have no effect | `gpsLogFileFormat` names a GUID absent from `flightlogs.xml`, or the format has no YPR/accuracy columns | verify the GUID exists in the installed `flightlogs.xml`; re-verify after every RealityScan update |
 | A subsequent export writes zero files in ~0.05 s | flight-log import left images selected; `-silent` auto-answered "Export Selection" | `-deselectAllImages` before every export [VERIFIED: FINDINGS 2026-07-23] |
 | Merged component is not georeferenced | the merge scene held no constraints; parents' georeferencing does not carry | import the union log into the merge scene, then `-update` [VERIFIED: FINDINGS 2026-07-23] |
@@ -2076,7 +2270,11 @@ Caution when reading `-printReport`: it "does not work with delegation".
 1. `flightlogs.xml` in the install root contains the GUID that `gpsLogFileFormat` names —
    and its mtime has not been reset by an app update.
 2. The params XML was **generated this run** from the flight log's own zone tag; its
-   `CoordinateSystemFlightLog` matches the log's real UTM zone **and hemisphere**.
+   `CoordinateSystemFlightLog` matches the log's real UTM zone **and hemisphere** - and the
+   tag's letter is an MGRS **band** (`S` is northern), not a hemisphere letter (sec. 2.11).
+   After the align, one georeferenced export of one component goes through
+   `python -m modules.export_oracle ... --flight-log <log>` before any campaign export: a
+   `wrong-hemisphere` BLOCK there costs seconds, not 61 re-exports (sec. 2.11.1).
 3. `appIncSubdirs=true` precedes every `-addFolder`.
 4. The log is filtered to the scene, or the import runs through a tolerant `0x820000FF` path
    that **moves** rather than deletes the marker.
@@ -2120,9 +2318,16 @@ Each item states the question and the cheapest probe that answers it.
    result codes. If either is also `0x820000FF`, add a `RealityScan.log` grep for `18002` as a
    second factor in the tolerant path. (§2.6)
 
-5. **Does the hand-merged `{B438A617-…}` format survive a RealityScan update?** Probe:
+5. ~~**Does the hand-merged `{B438A617-…}` format survive a RealityScan update?**~~
+   **ANSWERED 2026-08-16 - it did not**: the install was stock again (`grep -c B438A617`
+   returned 0) and the orientation accuracies were being dropped on every import
+   [VERIFIED: `modules/flightlog_format.py` docstring; `12-...` `F-15`]. The probe below is
+   no longer a manual checklist item: the align module asserts the format before every
+   import, and since 2026-10-02 the preflight gate checks every format id an in-scope params
+   file names, before every execution, and repairs the install (`09-...` sec. 3.7).
+   Probe, still valid by hand:
    after any update or repair install, `findstr /c:"B438A617" "C:\Program Files\Epic Games\RealityScan_2.2\flightlogs.xml"`
-   — one command, must be in the post-update checklist. (§2.3)
+   — one command. (§2.3)
 
 6. ~~**Can a flight log deliver per-image calibration priors?**~~ **ANSWERED 2026-08-23 —
    NO, at least for `FocalLength`.** A custom 14-column format declaring
@@ -2136,6 +2341,9 @@ Each item states the question and the cheapest probe that answers it.
    `-setProjectCoordinateSystem`, contrary to Epic's stated import procedure. Probe:
    `-exportReport` a `$(coordSystemName)` / `$(units)` / `$(coordSystemUnit2Meter)` template
    on smoke before and after `-setProjectCoordinateSystem epsg:32604`. (§3.2)
+   *(Premise superseded: since 2026-09-02 `AlignZone.bat` pins both scopes from the zone tag
+   before the import, and every export workflow pins them before a georeferenced export -
+   sec. 2.11. The report-template probe is still the cheap way to read them back.)*
 
 8. **Close U7 — a CLI-observable georeferencing check.** Probe: write a ~10-line report
    template emitting `$(isGeoreferenced)`, `$(coordSystemName)`, and per component
@@ -2209,3 +2417,14 @@ Each item states the question and the cheapest probe that answers it.
     run here, and ground-plane orientation is on the blindness list — the CLI cannot read it
     back. Probe: run each on smoke and check for an error marker; verify the effect via the
     `anchorYaw/anchorPitch/anchorRoll` report variables. (§5.5)
+
+18. **How did NA167 H2075's alignments come to be imported under UTM 53 SOUTH?** Not recorded
+    anywhere in the working folder (sec. 2.11.1). Probe: read `CoordinateSystemFlightLog*` out
+    of the saved alignment projects' import state and the align logs of that campaign; the
+    answer decides whether a path that bypasses the zone-tag derivation still exists.
+
+19. **Does RealityScan read flight-log yaw against true north or grid north?** At NA167's
+    misplaced position the two differ by ~10 degrees, so the answer says whether its yaw
+    priors fought its position priors. Probe: import a synthetic log far from a central
+    meridian with yaw priors at both conventions and compare the solved headings. (sec. 2.9,
+    2.11.1)

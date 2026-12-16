@@ -302,6 +302,14 @@ autosave exists for it. The global equivalent is `-set "appAutoSaveCliHandling=�
 - Loading a large assembled project is the expensive part of any per-component loop; this
   is why `ExportDeliverables.bat` loads once and exports every component inside one session
   [VERIFIED: `ExportDeliverables.bat`].
+- [VERIFIED] **`-load` does not touch the app-global settings.** A project folder stores an
+  `appConfigN.dat` (the same serialisation as the registry's `appConfig`, including the
+  export dialog's last state), but fingerprinting the registry before and after `-load`
+  showed **no change at all**, and the registry blob matched the project's file at no stage;
+  booting and quitting did change `appConfig`. So a project does not bring its settings with
+  it, and a `-load` cannot be relied on to restore (or to disturb) a setting
+  [FINDINGS 2026-10-02 export-frame probe, `probe_report.md` table (f);
+  `03-settings-keys.md` sec. 1.6].
 
 ### `-save`
 
@@ -1279,7 +1287,7 @@ because merge-scene exports are ordinal [VERIFIED: FINDINGS 2026-07-28].
   ambiguous [FINDINGS 2026-07-28].
 - [VERIFIED] Component `.rsalign` files are ~0.7 GB per ~1.5k cameras and are opaque `TBSM`
   binary — there is **no readable camera list**. Membership must come from the XMP census
-  [NA167_SESSION_NOTES §1].
+  [NA167_SESSION_NOTES §1]. **CORRECTED 2026-10-03:** the image list is readable from the file - UTF-16LE paths in a `TBRE` block whose offset is the u64 at 0x100 (`08-components-and-merge.md` sec. 3.1; VERIFIED on the 61 NA167 files, UNDOCUMENTED layout).
 - [VERIFIED] Component reimport does **not** carry non-member images: orphans are absent
   from a components-only project and carry no trajectory until a flight log is imported.
   Checkpoint/rollback must therefore use `.rsproj` **file copies**, not component reimport
@@ -1842,15 +1850,25 @@ Do not put it in a workflow until that probe runs.
   `unwrapStyle=MaxTexturesCount` *is* the adaptive mode — texel size adapts to fit the count
   — so 4 × 16K caps the budget while small components use fewer and smaller textures
   [VERIFIED-as-config: HANDOFF 2026-07-29].
+  **[SUPERSEDED]** 4 x 16K held only 2026-07-29 to 2026-07-31; then 4 x 8K in both passes
+  (the committed recipe); since 2026-10-02 `Texturing_AdaptiveTexel_8k.xml` for the source
+  and `Unwrapping_Simplified_AdaptiveTexel_16k.xml` for the deliverable unwrap, and the 16k
+  pair below is deleted. Nor is `MaxTexturesCount` "the adaptive mode": `AdaptiveTexelSize`
+  is a different style (`10-reconstruction-texturing-export.md` sec. 9.2)
+  [VERIFIED-as-config: `GenerateModel.bat`].
 - Params files for all three are obtained by exporting them once from the corresponding GUI
   dialog. That is the only way to obtain a valid params XML for any tool
   [VERIFIED-as-practice: FINDINGS 2026-07-21].
 
 ```bat
-call :run -calculateTexture "%Metadata%\Texturing_MaxTextureCount4_16k.xml"
-call :run -unwrap "%Metadata%\Unwrapping_Simplified_4x16k.xml"
-call :run -reprojectTexture "%model_tag%_HighPoly_Textured" "%model_tag%_Simplified" "%Metadata%\ReprojectionParams.xml"
+call :run -calculateTexture "%HighModelTexture%"
+call :run -unwrap "%UnwrapSimplified%"
+call :run -reprojectTexture "%model_tag%_HighPoly_Textured" "%model_tag%_Simplified" "%ReprojectionParams%"
 ```
+
+(`GenerateModel.bat` since 2026-10-02: `%HighModelTexture%` is `Texturing_AdaptiveTexel_8k.xml`,
+`%UnwrapSimplified%` `Unwrapping_Simplified_AdaptiveTexel_16k.xml`; the snippet named the
+deleted `4_16k` / `4x16k` pair until then.)
 
 ### `-calculateVertexColors`
 
@@ -1866,6 +1884,12 @@ call :run -exportModel "%comp%_HighPoly_Raw" "%out_dir%\%comp%\ply\%comp%_dense.
 
 [VERIFIED] In practice the dense PLY export falls back to `_HighPoly_Textured`, because
 `_HighPoly_Raw` does not survive the model recipe [FINDINGS 2026-07-29].
+**[SUPERSEDED]**: `_HighPoly_Raw` is in the project for every component; the
+`-selectModel` above failed because no `-selectComponent "%comp%"` preceded it, and it now
+does - the PLY and the LAS are exported from `_HighPoly_Raw` [FINDINGS 2026-09-02;
+`ExportDeliverables.bat`]. A coloured PLY or LAS echoes `exportVertexColors="0"` in its
+`.rsInfo` although the file carries colour - do not read the echo as the verdict
+[FINDINGS 2026-10-02 probe].
 
 ### `-simplify`
 
@@ -1942,11 +1966,33 @@ call :run -cleanModel
 - External platform facts carried alongside: Nira recommends OBJ over FBX and **refuses PLY
   point clouds** (LAS/LAZ/E57 instead); neither Nira nor Cesium ion has a scriptable in-app
   share [VERIFIED-second-hand: vendor guidance, HANDOFF 2026-07-29].
+- [VERIFIED] **The frame of the file is the preset's `MvsExportcoordinatesystemtype`**, and a
+  wrong one exits 0: `0` writes the local scene frame under the project's CRS label, `1` full
+  CRS coordinates, `2` centred vertices with the per-component offset ONLY in the `.rsInfo`
+  (`<transformToModel>` element), `3` ECEF under a stale label. A rotation on a type 2 export
+  permutes the offset and puts the vertices far from zero (NA167 048: ~9.76 M, a number made
+  of that component's offset - not a general signature). By parts writes **one `.rsInfo` per part**
+  (`<stem>_NNNNNNN.<ext>.rsInfo`) - the "4 parts + `.rsInfo`" above named no part files. An
+  FBX is Y-up with `UnitScaleFactor` 100 and the model under `PreRotation -90 0 0`, and holds
+  no offset of its own. A PLY stores float32. Number format `2`/`3` writes 6 decimals, `5` a
+  full double, `6` exponent notation [FINDINGS 2026-10-02 export-frame probe;
+  `10-reconstruction-texturing-export.md` sec. 13.4, 13.5].
+- **Pin the project and output CRS before a georeferenced export**
+  (`-setProjectCoordinateSystem`, `-setOutputCoordinateSystem`): the `.rsInfo` label is
+  whatever the project holds. The deliverable workflow refuses to start without
+  `RS_PROJECT_CRS`, and every export is verified afterwards with
+  `python -m modules.export_oracle` (`10-...` sec. 13.7).
 
 ```bat
-call :run -exportModel "%comp%_Simplified_Textured" "%out_dir%\%comp%\obj\%comp%.obj" "%Metadata%\ModelExportParamsOBJ_NiraParts.xml"
-call :run -exportModel "%comp%_Simplified_Textured" "%out_dir%\%comp%\fbx\%comp%.fbx" "%Metadata%\ModelExportParamsFBX_Parts.xml"
+call :run -selectComponent "%comp%"
+call :run -exportModel "%comp%_Simplified_Textured" "%out_dir%\%comp%\obj\%comp%.obj" "%ObjParams%"
+call :run -exportModel "%comp%_Simplified_Textured" "%out_dir%\%comp%\fbx\%comp%.fbx" "%FbxParams%"
+call :run -exportModel "%comp%_HighPoly_Raw" "%out_dir%\%comp%\las\%comp%.las" "%LasParams%"
 ```
+
+(`ExportDeliverables.bat` since 2026-10-02: `%ObjParams%` / `%FbxParams%` are the Nira /
+Unreal type 2 profiles, or their `Local_*` type 0 twins under `RS_ALLOW_UNPINNED_CRS=1`; the
+LAS is type 1 and is exported only in the georeferenced frame.)
 
 ### `-importModel`
 
@@ -2225,6 +2271,20 @@ The key inventory is `03-settings-keys.md`. What belongs here is the command's b
 - `-set` is instant. Delegated FIFO ordering guarantees it takes effect before the next
   queued operation, so production fires it without a completion wait
   [VERIFIED: `AlignZone.bat`, `MergeZoneComponents.bat`].
+- [INFERRED] A `-set` **writes through to the registry** (`HKCU\...\RealityScan\Workspace`,
+  value `appConfig`), which would be why it persists. Never observed: no probe has issued a
+  `-set` mid-session and fingerprinted the registry. The export-frame probe saw `appConfig`
+  change only at boot and at quit, in settings its snapshot does not decode, and the
+  registry reader shows STORAGE, not what a running instance holds [FINDINGS 2026-10-02
+  export-frame probe, `probe_report.md` table (f); FINDINGS 2026-10-02 [PREFLIGHT] "the
+  `appConfig` record layout"]. What IS verified: the registry stores some keys under other
+  names (`appAutoSaveMode` as `autoSave`, `appIncSubdirs` as `AppIncSubdirs`) or as
+  ordinals (`03-settings-keys.md` sec. 1.6) [VERIFIED: registry reads in sec. 1.6 there].
+  Since 2026-10-02 the app-global pins are applied
+  as one verified `-delegateTo ... -set` per pin (errors file checked after each, so a
+  refused pin is named) from `Metadata\AppSettingsPins.xml`, on boot, reuse and attach
+  (`03-...` sec. 10.1) [VERIFIED-by-inspection: `startRealityScan.bat` `:setPin`;
+  `realityscan_cli.apply_preflight_pins`].
 
 ```bat
 %RealityScan% -delegateTo RS1 -set "appIncSubdirs=true"
@@ -2358,6 +2418,19 @@ Authorities and IDs come from the databases in the installation folder — `epsg
   `CoordinateSystemFlightLogType` keys are generated from the UTM zone tag in the flight
   log's filename (`flight_log_53N_UTM.txt` → EPSG:32653) by
   `modules/flight_logs.write_flight_log_params` [VERIFIED-as-architecture: CONTRIBUTING.md].
+  **[SUPERSEDED]** It does now, both scopes, always with `RS_PROJECT_CRS` (`authority:id`):
+  `AlignZone.bat` **before** `-importFlightLog` when the align module derived the CRS from
+  the zone tag (since 2026-09-02); `ExportDeliverables.bat` after `-load` and again before
+  the exports (a georeferenced run refuses to start without it); `ModelToFinal.bat` when the
+  variable is set; `run_decimate.py` from its resolved frame; `ProbeExportFrames.bat`.
+  Without it NA165 H2060's `.rsInfo` said UTM 55N for a 2S dive - a project assembled from
+  imported components carries a LIST of coordinate systems and keeps a leftover selected
+  [VERIFIED: FINDINGS 2026-09-02 [NA165] "FIXED: pin the project/output CRS at flight-log
+  import"; the scripts named].
+- [VERIFIED] **Pinning the right CRS does not move a wrongly georeferenced alignment.** NA167
+  H2075's exports, pinned to `epsg:32653`, still came out at northing about -9.37 M: the
+  alignment itself had been imported under 53 SOUTH (`06-...` sec. 2.11.1) [FINDINGS
+  2026-10-02].
 - [VERIFIED — why that matters] The UTM zone must be **derived per cruise, never hand-edited**.
   A template carrying 4N (EPSG:32604) from an earlier project was used on a cruise that is
   57S (EPSG:32757). **A wrong zone imports silently and misplaces everything**
@@ -2414,7 +2487,10 @@ the RealityScan 2.2 offline Help. The documented name for the operation is
 It nevertheless works, and it is this repository's **only** georeferencing import path — six
 call sites across `AlignZone.bat`, `AlignImageList.bat`, `GrowZone.bat`,
 `MergeZoneComponents.bat`, `SequentialAlignGrow.bat` and `AlignImagesFromFolder.bat`. Known
-by execution on two independent machines [VERIFIED: FINDINGS 2026-07-21 onward].
+by execution on two independent machines [VERIFIED: FINDINGS 2026-07-21 onward]. (Three of
+the six are archived in `archive/legacy_scripts/`: `AlignImageList.bat` and
+`SequentialAlignGrow.bat` 2026-08-07, `AlignImagesFromFolder.bat` 2026-10-04; the live call
+sites are `AlignZone.bat`, `GrowZone.bat` and `MergeZoneComponents.bat`.)
 
 **Behavior notes**
 
@@ -2438,7 +2514,12 @@ by execution on two independent machines [VERIFIED: FINDINGS 2026-07-21 onward].
   contain it, so **orientation and per-image accuracies were silently dropped on every
   import** to that date. The file in Program Files is now hand-edited and must be re-checked
   after any application update [PRIORS_DISTORTION_TEST_PLAN audit item 1, 2026-07-25]
-  [OPEN: whether the hand-merged format survives an app update].
+  ~~[OPEN: whether the hand-merged format survives an app update]~~ **ANSWERED 2026-08-16:
+  it did not** - the install was stock again (`grep -c B438A617` returned 0) and the
+  orientation accuracies were being dropped on every import [VERIFIED:
+  `modules/flightlog_format.py` docstring; `12-failure-modes-and-race-conditions.md` `F-15`].
+  The format is now asserted before every import and, since 2026-10-02, checked and repaired
+  by the preflight gate before every execution (`09-xml-parameter-files.md` sec. 3.7).
 - Other format GUIDs in play: `{0E9850E2-…}` a 7-column position-only format;
   `{97F08A22-…}` the stock 10-column format (X, Y, Alt, three accuracies, YPR), kept as the
   no-admin fallback [VERIFIED: FINDINGS 2026-07-26].
@@ -2512,7 +2593,7 @@ without a selection.
 |---|---|---|
 | a params XML argument to `-align` | silently **ignored** [VERIFIED: FINDINGS 2026-07-21] | `-set` each `sfm*`/`lis*` key first, then a bare `-align` |
 | a query for "how many components remain" | none exists [UNDOCUMENTED, VERIFIED by exhaustion] | peel until `-renameSelectedComponent` fails `0x80070057` on the empty scene; or count exported `.rsalign` files |
-| a query for per-component camera counts | none exists; component files are opaque `TBSM` binary | XMP pose census (`-exportXMP` / `-exportXMPForSelectedComponent`) |
+| a query for per-component camera counts | none exists | XMP pose census (`-exportXMP` / `-exportXMPForSelectedComponent`); or read the image list from the `.rsalign` itself (CORRECTED 2026-10-03, `08-components-and-merge.md` sec. 3.1) |
 | a CLI "Check Integrity" / "Check Topology" | no commands, although process IDs `23 CHECK_MODEL_INTEGRITY` and `28 CHECK_MODEL_TOPOLOGY` exist | `-cleanModel` + `-closeHoles` [VERIFIED: FINDINGS 2026-07-23] |
 | a per-part trim after a by-parts export | `-undercut` exists in the Help **source** but is commented out of the rendered table; process ID `27 UNDERCUT_MODEL_PARTS` is public | §12.2 — unverified, do not use in a workflow yet |
 | `-selectAllTriangles` | not in the command table | `-deselectModelTriangles` then `-invertTrianglesSelection` [INFERRED] |
@@ -2533,7 +2614,7 @@ without a selection.
 | `-exportUndistoredImages` | Typo spelling | [INFERRED: §11] | `-exportUndistortedImages` |
 | `-stdConsole` | Not deprecated by Epic; **retired in this repo** | [VERIFIED: allocates a console window per instance boot, 2026-07-23] | `-writeProgress` + the `appProcessExecCmd` completion hook |
 | `RealityCapture*` setting keys | **Dead** in 2.x | [VERIFIED: overhaul commit 2, 2026-07-21] | the `app*` keys — see `03-settings-keys.md` |
-| `AlignImagesFromFolder.bat` (this repo) | Deprecated workflow, kept only for one legacy test driver | [VERIFIED: CONTRIBUTING.md] | `AlignZone.bat` |
+| `AlignImagesFromFolder.bat` (this repo) | Deprecated workflow, kept only for one legacy test driver; **archived 2026-10-04** with that driver (`archive/legacy_scripts/`, `archive/campaign_drivers/run_zone9_tests.py`) | [VERIFIED: CONTRIBUTING.md; FINDINGS 2026-10-04 [HARNESS]] | `AlignZone.bat` |
 
 Legacy **file extensions** that are still accepted and are not deprecated spellings to be
 "fixed": `.rcproj` (`-unlockPPIProject` requires it), `.rcalign`, `.rccmd`, `.rcconfig`
@@ -2650,7 +2731,7 @@ returned `taskID` and recording the response timing].
 
 ## 18. Production usage map of this repository
 
-52 commands are exercised in production, all of them from
+52 commands are exercised in production (54 since 2026-09-02, with `-setProjectCoordinateSystem` and `-setOutputCoordinateSystem`), all of them from
 `modules/realityscan_interface/RS_CLI/Scripts/*.bat`
 [VERIFIED-by-inspection of every `%RealityScan%` / `call :run*` call site, 2026-08-04].
 Everything that acts on a live instance goes through `-delegateTo %RS_INSTANCE%` inside the
@@ -2660,18 +2741,26 @@ probes (`-getStatus`), and the bare delegated `-quit` that ends every workflow.
 
 | workflow | commands, in order of use |
 |---|---|
-| `startRealityScan.bat` | `-getStatus`, `-delegateTo`, `-newScene` (+`-deleteAutosave`), `-headless`, `-silent`, `-setInstanceName`, `-set`, `-writeProgress` |
-| `AlignZone.bat` (canonical per-zone align) | `-newScene`, `-set "appIncSubdirs=true"`, `-addFolder`, `-importFlightLog`, `-set` (each `sfm*`/`lis*` key), `-align`, `-deselectAllImages`, `-setMinComponentSize`, `-save`, then the destructive identity loop: `-exportXMP`, `-selectMaximalComponent`, `-renameSelectedComponent`, `-exportSelectedComponentDir`, `-deleteSelectedComponent`; `-quit` **without saving** |
+| `startRealityScan.bat` | `-getStatus`, `-delegateTo`, `-newScene` (+`-deleteAutosave`), `-headless`, `-silent`, `-setInstanceName`, `-set`, `-writeProgress`; since 2026-10-02 `-waitCompleted` and one `-set` per app pin on boot **and** reuse (`:applyPins`) |
+| `AlignZone.bat` (canonical per-zone align) | `-newScene`, `-set "appIncSubdirs=true"`, `-addFolder`, `-setProjectCoordinateSystem` + `-setOutputCoordinateSystem` (from `RS_PROJECT_CRS`, since 2026-09-02), `-set` (EVERY entry of `AlignmentParams.xml` since 2026-08-15: any key starting with a letter with a non-empty value, an `app*` key refused, zero applied a failure), then `-importFlightLog` (after the settings since 2026-08-14) [VERIFIED-by-inspection: `AlignZone.bat` settings loop and the flight-log block after it, 2026-10-02], `-align`, `-deselectAllImages`, `-setMinComponentSize`, `-save`, then the destructive identity loop: `-exportXMP`, `-selectMaximalComponent`, `-renameSelectedComponent`, `-exportSelectedComponentDir`, `-deleteSelectedComponent`; `-quit` **without saving** |
 | `MergeZoneComponents.bat` | `-newScene`, `-importComponent` (from a `.complist` of in-place paths), `-set`, `-importFlightLog`, `-mergeComponents` \| `-align`, `-update`, `-deselectAllImages`, `-setMinComponentSize`, `-exportLatestComponents` (align mode only), `-save`, `-selectMaximalComponent`, `-renameSelectedComponent`, `-exportSelectedComponentDir`, `-exportXMPForSelectedComponent`, `-deleteSelectedComponent`, `-quit` |
 | `GenerateModel.bat` | `-load`, `-selectComponent` \| `-selectMaximalComponent`, `-calculateHighModel`, `-renameSelectedModel`, `-selectMarginalTriangles`, `-selectLargeTrianglesRel`, `-selectLargestModelComponent`, `-invertTrianglesSelection`, `-removeSelectedTriangles`, `-closeHoles`, `-cleanModel`, `-simplify`, `-calculateTexture`, `-unwrap`, `-reprojectTexture`, `-selectModel`, `-deleteSelectedModel`, `-save`, `-quit` |
-| `ExportDeliverables.bat` | `-load`, `-selectModel`, `-deleteSelectedModel`, `-save`, `-calculateVertexColors`, `-exportModel` (OBJ by parts, FBX by parts, dense PLY), `-quit` **without saving** |
+| `ExportDeliverables.bat` | `-load`, `-setOutputCoordinateSystem`, `-selectModel`, `-deleteSelectedModel`, `-save`, `-setProjectCoordinateSystem`, `-selectComponent`, `-calculateVertexColors`, `-exportModel` (OBJ by parts, FBX by parts, dense PLY, LAS), `-quit` **without saving** |
 | `AlignImageList.bat` | `-newScene`, `-add`, `-importFlightLog`, `-align`, `-setMinComponentSize`, `-selectMaximalComponent`, `-renameSelectedComponent`, `-exportSelectedComponentDir`, `-exportXMPForSelectedComponent`, `-save`, `-quit` |
 | `SequentialAlignGrow.bat` | `-newScene`, then per pair: `-add`, `-importFlightLog`, `-align`; then the export block above |
 | `GrowZone.bat` | `-load`, `-deselectAllImages`, `-selectAllImages`, `-editInputSelection` (`inpEnabled`, `aligFeaturesMode`, `inpPose`), `-enableAlignment` / `-setFeatureSource` (legacy fallback), `-selectImage … union`, `-add`, `-importFlightLog`, `-align`, `-setMinComponentSize`, `-exportLatestComponents`, `-exportXMP`, `-mergeComponents`, `-selectComponent`, `-deleteSelectedComponent`, `-save`, `-quit` |
 | `ProbeLockAlign.bat` | `-load`, `-selectAllImages`, `-editInputSelection`, `-setMinComponentSize`, `-align`, `-deselectAllImages`, `-exportXMP`, `-quit` (no `-selectImage`, no `-deleteAllComponents`) |
 | `ProbeSubsetAlign.bat`, `ProbeSubsetAlign2.bat` | as above **plus** `-selectImage … union` and `-deleteAllComponents` — the **only** two scripts that call `-deleteAllComponents` |
 | `SaveProjectCopy.bat` | `-load`, `-save`, `-quit` |
-| `AlignImagesFromFolder.bat` (**deprecated**) | the `AlignZone.bat` vocabulary with `-exportXMPForSelectedComponent` instead of the identity loop, **and** a full inline model recipe: `-calculateHighModel`, `-selectLargeTrianglesRel`, `-removeSelectedTriangles`, `-cleanModel`, `-simplify`, `-unwrap`, `-calculateTexture`, `-reprojectTexture`, `-renameSelectedModel`, `-selectModel`, `-deleteSelectedModel`. This is why it is deprecated: align and model in one non-restartable pass |
+| `AlignImagesFromFolder.bat` (**deprecated**) | the `AlignZone.bat` vocabulary with `-exportXMPForSelectedComponent` instead of the identity loop, **and** a full inline model recipe: `-calculateHighModel`, `-selectLargeTrianglesRel`, `-removeSelectedTriangles`, `-cleanModel`, `-simplify`, `-unwrap`, `-calculateTexture`, `-reprojectTexture`, `-renameSelectedModel`, `-selectModel`, `-deleteSelectedModel`. This is why it is deprecated: align and model in one non-restartable pass. **Archived 2026-10-04** (`archive/legacy_scripts/`) with its one caller, the zone_9 harness |
+
+(Archived since this table was taken: `AlignImageList.bat`, `SequentialAlignGrow.bat` and the
+`Probe*Align*` probes on 2026-08-07; `AlignImagesFromFolder.bat` on 2026-10-04, with
+`CalibCellAlign.bat`, `GuiWorkbench.bat` and the seven
+`ProbeCalibGroups*` / `ProbeExportSettings` / `ProbeFlightlog5-6` probes - all in
+`archive/legacy_scripts/`, FINDINGS 2026-10-04 [HARNESS]. The vocabulary above is what they
+used; the live set is the ten production scripts and `ProbeExportFrames.bat`; `ComputeModel.bat`
+joined the archive on 2026-10-06, FINDINGS 2026-10-06 [HARNESS].)
 
 Commands used in production, alphabetically:
 
@@ -2685,7 +2774,8 @@ Commands used in production, alphabetically:
 -renameSelectedComponent -renameSelectedModel -reprojectTexture -save -selectAllImages
 -selectComponent -selectImage -selectLargeTrianglesRel -selectLargestModelComponent
 -selectMarginalTriangles -selectMaximalComponent -selectModel -set -setFeatureSource
--setInstanceName -setMinComponentSize -silent -simplify -unwrap -update -waitCompleted
+-setInstanceName -setMinComponentSize -setOutputCoordinateSystem
+-setProjectCoordinateSystem -silent -simplify -unwrap -update -waitCompleted
 -writeProgress
 ```
 
@@ -2976,7 +3066,7 @@ rest are headless and scriptable.
 | Q21 | Does `sfmMergeGeoreferencedComponents=true` work when the components are georeferenced by something stronger than 10 m position-only priors? The D1/D2 negative results may never have met the feature's documented premise. | Re-test the georef-flag path with priors-v2 components. Queued as a PD follow-on cell, never run. |
 | Q22 | Can `inpDistortionModel` set through `-editInputSelection` override the global `sfmDistortionModel` per image, where the per-image XMP hint demonstrably cannot? | One zone, two camera families, compare solved `xcr:DistortionModel` per family. |
 | Q23 | Is a merge's small camera deficit real solver loss or a harvest artifact? | Re-import an accepted fused `.rsalign` **from its original export location** into a spare instance and census it. 3,740 means accounting artifact, 3,738 means real loss. (Reading RealityScan's own count from the attempt's log snapshot is **not** trustworthy on these artifacts — see the log-splice finding.) |
-| Q24 | Does the hand-merged 13-column flight-log format in `flightlogs.xml` survive a RealityScan update? | Re-check the file after any update. Standing item. |
+| Q24 | ~~Does the hand-merged 13-column flight-log format in `flightlogs.xml` survive a RealityScan update?~~ **ANSWERED 2026-08-16: no** - the install was stock again (`modules/flightlog_format.py` docstring; `12-...` `F-15`). | No longer a standing manual item: the align module asserts the format before every import and the preflight gate checks and repairs it before every execution (`09-...` sec. 3.7). |
 | Q25 | How long does `-quit` → `-getStatus` gone take on a 4,000+ camera scene? The shutdown bound is verified only on small scenes. | One teardown. |
 | Q26 | Do two concurrent instances on different GPUs stay isolated (marker files, cache)? Never run. | Boot RS1 on GPU 0 and RS2 on GPU 1, align two small zones simultaneously. |
 | Q27 | Does RealityScan's own `-importVideo` frame extraction carry a timestamp offset like this repo's retired OpenCV extractor did (one output interval early)? | Extract a synthetic per-frame-gray video and read the resulting timestamps. |

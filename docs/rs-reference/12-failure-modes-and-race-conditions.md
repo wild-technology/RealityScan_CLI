@@ -23,16 +23,16 @@ that avoid these failures in the first place (`11-automation-patterns.md`,
 
 1. [The governing rule: exit status is not evidence](#1-the-governing-rule-exit-status-is-not-evidence)
 2. [Codes: exit codes, process-result codes, err:NNNN, process IDs](#2-codes-exit-codes-process-result-codes-errnnnn-process-ids)
-3. [F-01…F-17, F-79 — Silent-success failures at the RealityScan boundary](#3-f-01f-17-f-79--silent-success-failures-at-the-realityscan-boundary)
+3. [F-01…F-17, F-79, F-85…F-91 — Silent-success failures at the RealityScan boundary](#3-f-01f-17-f-79-f-85f-91--silent-success-failures-at-the-realityscan-boundary)
 4. [F-18…F-26, F-82 — Instrument blindness: when the oracle is the thing that broke](#4-f-18f-26-f-82--instrument-blindness-when-the-oracle-is-the-thing-that-broke)
 5. [F-27…F-34 — Delegation, wait and teardown races](#5-f-27f-34--delegation-wait-and-teardown-races)
 6. [F-35…F-38, F-78 — `#timeout` stalls and other hangs](#6-f-35f-38-f-78--timeout-stalls-and-other-hangs)
 7. [F-39…F-40 — `RealityScan.log` truncation and the snapshot protocol](#7-f-39f-40--realityscanlog-truncation-and-the-snapshot-protocol)
 8. [F-41…F-46 — Solver bugs, crashes and unstable re-solves](#8-f-41f-46--solver-bugs-crashes-and-unstable-re-solves)
 9. [F-47…F-52, F-83…F-84 — XMP / sidecar bug classes](#9-f-47f-52-f-83f-84--xmp--sidecar-bug-classes)
-10. [F-53…F-56, F-80…F-81 — Component and model identity collisions, and workflow guards](#10-f-53f-56-f-80f-81--component-and-model-identity-collisions-and-workflow-guards)
+10. [F-53…F-56, F-80…F-81, F-96 — Component and model identity collisions, and workflow guards](#10-f-53f-56-f-80f-81-f-96--component-and-model-identity-collisions-and-workflow-guards)
 11. [F-57…F-61 — Filesystem traps that break RealityScan specifically](#11-f-57f-61--filesystem-traps-that-break-realityscan-specifically)
-12. [F-62…F-70 — Windows / cmd traps that break the harness](#12-f-62f-70--windows--cmd-traps-that-break-the-harness)
+12. [F-62…F-70, F-92…F-95 — Windows / cmd traps that break the harness](#12-f-62f-70-f-92f-95--windows--cmd-traps-that-break-the-harness)
 13. [F-71…F-77 — Resource exhaustion](#13-f-71f-77--resource-exhaustion)
 14. [The NA167 B1–B11 bug list, mapped](#14-the-na167-b1b11-bug-list-mapped)
 15. [Diagnostic playbook](#15-diagnostic-playbook)
@@ -94,6 +94,8 @@ any diagnosis of *why* a code appeared requires channel C, which the next boot d
 | decimal error code | The specific error's decimal code — **only produced when `-set "appQuitOnError=true"`** | [OFFICIAL: tutorials/commandline_5] |
 | `3` | Crash with minidump; the dump is written to the `-silent <crashReportPath>` directory | [OFFICIAL: tutorials/commandline_5] |
 | `1` from a `.bat` | The workflow's own abort (`:run` saw a non-empty errors marker, or `-delegateTo` failed) — **not** a RealityScan code | [VERIFIED: RS_CLI/Scripts/*.bat] |
+| `2`-`5` from a `.bat` | **The preflight gate stopped the workflow before anything started** (`SetVariables.bat`, 2026-10-02): `2` blocked, `3` RealityScan absent, `4` the gate was asked wrongly (unknown mode or `RS_PREFLIGHT_REPAIR` value), `5` the gate could not be RUN (no Python interpreter, no `modules\rs_preflight.py`, an interpreter that died with a negative code). `1` is also returned there when no `RealityScan.exe` is found at all. The reasons are printed above the code; `python -m modules.rs_preflight --check --workflow <script>` prints them again without changing anything | [VERIFIED-by-inspection: `SetVariables.bat` contract; `modules/rs_preflight.py` module docstring] |
+| `6` / `7` from an export `.bat` | `ExportDeliverables.bat`: `6` exported and the export oracle BLOCKED a folder (the files are not a deliverable); `7` exported but NOT VERIFIED (georeferenced run, no interpreter). `ModelToFinal.bat`: `6` on an oracle BLOCK or an unreachable checkout root. The Python drivers (`export_deliverables.py`, `finish_model.py`) verify again with their own oracle run: a `6` fails them (exit 1) whatever their own verdict, a `7` passes only if their verification does | [VERIFIED-by-inspection: `ExportDeliverables.bat` header; `export_deliverables.judge_export`; `finish_model.main`] |
 
 `appQuitOnError` is `bool`, **default `false`** [OFFICIAL: tutorials/setkeyvaluetable], and
 this repo pins it to `false` deliberately, so channel A is almost always 0 and carries no
@@ -224,7 +226,7 @@ multi-hour runs keep emitting lines, so it plainly does not stop the stream afte
 
 ---
 
-## 3. F-01…F-17, F-79, F-85…F-88 — Silent-success failures at the RealityScan boundary
+## 3. F-01…F-17, F-79, F-85…F-91 — Silent-success failures at the RealityScan boundary
 
 Each entry: **Symptom / Cause / Detected by / Mitigation / Detection test.**
 
@@ -488,6 +490,10 @@ Each entry: **Symptom / Cause / Detected by / Mitigation / Detection test.**
   [VERIFIED: NA167 #6; FINDINGS 2026-07-21/22]
 - **Detection test.** Read `CoordinateSystemFlightLogType` out of the generated params and
   compare against the log's tag before the import runs.
+- **Two sharper variants, 2026-09/10.** The tag letter is an MGRS band - `S` is NORTH, so a
+  hemisphere-style "57S" name yields EPSG:32657 (`06-...` sec. 2.11); and a zone whose
+  hemisphere is wrong imports, aligns and exports cleanly 10,000,000 m off in northing
+  (F-90).
 
 ### F-15 — A flight-log format GUID that is not installed drops columns silently
 - **Symptom.** Orientation (YPR) and per-image accuracies simply do not exist in the
@@ -523,6 +529,12 @@ Each entry: **Symptom / Cause / Detected by / Mitigation / Detection test.**
   findstr /c:"B438A617" "C:\Program Files\Epic Games\RealityScan_2.2\flightlogs.xml"
   ```
 - **[OPEN]** Whether the hand-merged format survives an app update.
+  *(Answered the hard way 2026-08-16 - it did not; the install was stock again
+  (`modules/flightlog_format.py` docstring). Since then the check is code: the align module
+  asserts the format before every import, and since 2026-10-02 the preflight gate checks
+  every format id an in-scope params file names, before every execution, and repairs the
+  install under the default policy - `09-...` sec. 3.7. A repair made under a running
+  instance BLOCKs a reuse or attach run that names the format (`instance-restart`).)*
 
 ### F-16 — `-update` silently re-orients or re-scales a weakly-constrained component
 - **Symptom.** The delivered model sits ~45° off the true ground plane on a flat mud site,
@@ -644,6 +656,8 @@ Each entry: **Symptom / Cause / Detected by / Mitigation / Detection test.**
   script additionally fires `-delegateTo %RS_INSTANCE% -newScene -deleteAutosave`, so an
   attached instance at least starts from a clean scene with no autosave attached —
   but it does **not** re-pin `appAutoSaveMode` (F-30). [VERIFIED: `startRealityScan.bat`]
+  *(Since 2026-10-02 it does, under the repair policy `auto`: `:applyPins reuse` sets
+  `appAutoSaveMode=false` with the other pins - F-30.)*
 - **Detection test.** `findstr /c:"process 20534" "…\Errors\results_RS1.log"` — any hit is
   an unpinned instance. And `dir /b "<project dir>\*.autosave"` before a `-load`.
 
@@ -722,6 +736,101 @@ Each entry: **Symptom / Cause / Detected by / Mitigation / Detection test.**
   right-handed frames can produce one. Fail when zero, or more than one, reading survives.
 - **Detection test.** `publish_cesium.py --dry-run` prints the derived lat/lon/depth in
   seconds. *If it does not match where the dive was, stop.*
+- **Settled 2026-10-02: the scramble is the ROTATION.** The export-frame probe reproduced the
+  NA168 SHAPE on another model (NA167 048): a type 2 export at rotation `-90 -90 0` writes a
+  permuted matrix (`0 0 1 E 1 0 0 N 0 1 0 Z 0 0 0 1`), resolved by the same
+  `row-major/Mv/perm(1, 2, 0)` reading, with vertices far from zero - ~9.76 M on 048, a
+  number made of that component's offset, ~350 km from the site on NA168, so the magnitude
+  is no signature; at rotation `0 0 0`
+  the matrix is `1 0 0 E 0 1 0 N 0 0 1 Z 0 0 0 1` and the vertices are centred, so global =
+  vertex + (E, N, Z) with no search. Every repo type 2 profile now carries zero rotation and
+  `Custom`, pinned by the preflight manifest, and `export_oracle` BLOCKs a rotated type 2
+  export (`rotated-export`) [VERIFIED: FINDINGS 2026-10-02 probe, cases `a_*_t2_r90` vs
+  `a_*_t2_r0`; `09-xml-parameter-files.md` sec. 2.21.1].
+
+### F-89 - A coordinate type 0 export carries a valid CRS label and places nothing
+- **Symptom.** Every deliverable of a dive exports, every run exits 0, every `.rsInfo` names
+  the right CRS (`epsg:32653 - WGS 84 / UTM zone 53N`) - and a Cesium dry-run plans the mesh
+  **on the equator**. NA167 H2075, 2026-10-01: all 123 sidecars type 0 (61 `obj/`, 61
+  `las/`, the `048/obj_metric/` pilot); the one Cesium dry-run, of that pilot, staged
+  `048/obj_metric/_cesium_local` on the equator [VERIFIED: FINDINGS 2026-10-02 "The
+  2026-10-01 deliverables are coordinate type 0 ..."].
+- **Cause.** The export presets carried `MvsExportcoordinatesystemtype=0` (Grid plane):
+  RealityScan's **local scene frame** (048: x -2.13...1.92 m) with an identity
+  `transformToModel`. The CRS in the sidecar is the project setting carried along as a label;
+  nothing in the export says where the mesh is. Type 3 has the same shape with ECEF vertices
+  (NA165 H2060). And `cesium_placement.resolve_to_global` returned early on an identity
+  matrix, skipping the area-of-use and nav checks - so the label alone "placed" the mesh at
+  easting 0 / northing 0. Nothing in the repo had ever read a params file's CONTENT
+  [VERIFIED: FINDINGS 2026-10-02 export-frame probe, case `a_obj_t0_r0`; plan 2026-10-02].
+- **Detected by.** The Cesium dry-run's absurd anchor, read by a human.
+- **Mitigation (2026-10-02).** (1) Presets: no repo preset carries type 3; the deliverables
+  are type 2 (meshes, dense PLY) or type 1 (LAS), each with zero rotation, and the local-frame
+  twins are selected only by `RS_ALLOW_UNPINNED_CRS=1`. (2) The preflight gate rewrites a
+  drifted type to the manifest's `frame` before the run (`export-frame`). (3) A georeferenced
+  export does not start without `RS_PROJECT_CRS` / `--crs` / a zone-tagged flight log. (4)
+  `export_oracle` reads every sidecar after the export and BLOCKs `type-local` /
+  `type-same-as-xmp`; `ExportDeliverables.bat` then exits 6. (5) `cesium_placement` and
+  `publish_nira` refuse type 0 and 3 outright, and hold an identity matrix to the same
+  area-of-use test as any reading [VERIFIED-by-inspection: `rs_preflight.py`,
+  `export_oracle.py`, `cesium_placement.py`, `ExportDeliverables.bat`].
+- **Detection test.** `python -m modules.export_oracle <folder> --crs epsg:NNNNN` - exit 2
+  with `type-local` on any type 0 sidecar; or read `exportCoordinateSystemType` in the
+  `<Model>` tag. Seconds.
+
+### F-90 - An alignment georeferenced in the OTHER hemisphere of its UTM zone exports cleanly, 10,000 km away
+- **Symptom.** Every type 1 / type 2 export of a dive validates against nothing: under
+  `epsg:32653` the northing is **about -9.37 M** (NA167 048: N -9,372,945.93; the nav says
+  ~627,054), i.e. 84.3 S, 124.4 E for a 5.7 N site. Re-exporting with any preset reproduces
+  it. Exit 0 throughout.
+- **Cause.** The 53N flight-log coordinates were imported under a `+south` zone 53 CRS. North
+  and south UTM differ only by the 10,000,000 m false northing, so the import, the align and
+  every export succeed. A type 3 export of component 108 decodes to 84.304 S, and re-projected
+  into EPSG:32753 gives the nav's own numbers. How the import got that CRS is not recorded
+  [OPEN] [VERIFIED: FINDINGS 2026-10-02 "southern hemisphere" entry]. A correct southern dive
+  exported under the NORTHERN twin of its zone writes the same numbers - a different mistake
+  with the opposite remedy. A related trap: the zone tag's letter is an MGRS band, so `S` is
+  NORTH (`06-...` sec. 2.11).
+- **Detected by.** Probing export frames: the type 1 OBJ's first vertex line.
+- **Mitigation.** `cesium_placement.diagnose_hemisphere` names it (moved by 10,000,000 m the
+  coordinates pass the area-of-use / nav test) and says which mistake it is from a zone-tagged
+  flight log or from a position impossible in either twin: `export_oracle` BLOCK
+  `wrong-hemisphere`, the `publish_nira` / `publish_cesium` refusals. It moves no data; the
+  fix for an alignment imported in the wrong hemisphere is an owner decision - relabel an
+  export pinned to the other twin, or re-georeference (`06-...` sec. 2.11.1).
+- **The relabel remedy (A) is not free** [OPEN - owner]: an export pinned to EPSG:32753 that
+  keeps its 32753 label still fails (north 627,054 under 32753 is 84.3 S, outside its area of
+  use); the tools accept it only once the `.rsInfo` label says EPSG:32653 - an edit to the
+  file the oracle treats as RealityScan's own record. With a zone-tagged 53N log,
+  `--crs epsg:32753` is refused as a disagreement [VERIFIED: FINDINGS 2026-10-02 "Wrong
+  hemisphere: two different mistakes ...", last bullet].
+- **Neighbour this entry does not catch: a wrong ZONE in the right hemisphere.** A type 2
+  offset in UTM metres lies inside the area of use of every zone of its hemisphere, so the
+  area-of-use test passes it; only the nav envelope or the dive's own CRS (a zone-tagged log)
+  catches it. `ExportDeliverables.bat`'s tail oracle has `--crs` and no flight log, so a
+  wrong `RS_PROJECT_CRS` zone passes there [VERIFIED: same entry, fourth bullet;
+  `ExportDeliverables.bat` `:verifyExports`]. Verify with the flight log (the Python driver
+  does).
+- **Detection test.** `python -m modules.export_oracle <folder> --preset <xml> --crs
+  epsg:NNNNN --flight-log <zone-tagged log> --expect-type 2` on one component right after the
+  align; exit 2 with `wrong-hemisphere`.
+
+### F-91 - A params file governs ONLY the keys it names
+- **Symptom.** An operation runs "with" a preset and does something the preset never said:
+  textures on the project's last `txt*` settings, an export in whatever coordinate type the
+  dialog last held. Exit 0.
+- **Cause.** A `<Configuration>` file sets the keys it names and nothing else; every other key
+  of the dialog keeps the instance's value (the project, the registry, the last GUI session).
+  The MaxTexturesCount texture presets name `unwrap*` keys only; until 2026-10-02 the Nira OBJ
+  preset named 39 of the dialog's 49 keys [VERIFIED: `_gui_reference/manifest.xml` header;
+  FINDINGS 2026-10-02].
+- **Mitigation.** The preflight gate compares each in-scope preset with the owner's GUI
+  export of its whole dialog and style (`Metadata\_gui_reference`, `09-...` sec. 4.4):
+  `params-incomplete` BLOCKs a strict or export row (WARN for a legacy one). A cmd loop that
+  replays a file (`AlignmentParams.xml`, `ReconstructionParams.xml`) is emulated and must
+  issue exactly the file's entries (`params-cmd-unreadable`).
+- **Detection test.** `python -m modules.rs_preflight --check --workflow <script>` - read the
+  `params-incomplete` and `universe-missing` lines.
 
 ## 4. F-18…F-26, F-82 — Instrument blindness: when the oracle is the thing that broke
 
@@ -1043,6 +1152,17 @@ happened".
   every operation will "succeed".** This is the same class as F-24 (a dead hook), reached
   by a completely different route, and it is exactly why the Python layer shuts a
   pre-existing instance down rather than attaching to it.
+  **Partly closed 2026-10-02.** The reuse branch now runs `:applyPins reuse`, which applies
+  the app-global pins of `Metadata\AppSettingsPins.xml` (`appAutoSaveMode=false`,
+  `appQuitOnError=false`, `appProcessActionTime=0`, `appProcessAction=ExecuteProgram`,
+  `appIncSubdirs=true`) one verified `-set` at a time - under the default repair policy
+  `auto` only; `hybrid` / `refuse` leave a running instance as it is. It still does NOT
+  re-apply `appProcessExecCmd`, `-writeProgress`, `-silent` or the cache keys, so an instance
+  this harness did not boot still has no error channel of ours. And `SetVariables.bat` now
+  MEASURES boot vs reuse before the preflight gate; `startRealityScan.bat` refuses to reuse
+  an instance that appeared after a boot verdict, and refuses to start at all when the gate
+  did not pass in the same script (`RS_PF_RC` must be `0`) [VERIFIED-by-inspection:
+  `startRealityScan.bat` `:reuseOnBootVerdict`, `:notGated`, `:applyPins`].
 - **Mitigation.** The Python layer shuts down any pre-existing instance **before** starting
   a workflow and refuses to continue if it does not respond to `-quit`. After the workflow
   it verifies shutdown via `-getStatus` before the next workflow may start.
@@ -1489,7 +1609,7 @@ See **F-06**. RealityScan reads and writes `<stem>.xmp` only.
 
 ---
 
-## 10. F-53…F-56, F-80…F-81 — Component and model identity collisions, and workflow guards
+## 10. F-53…F-56, F-80…F-81, F-96 — Component and model identity collisions, and workflow guards
 
 This class is the quietest and the most dangerous: counts stay correct, names collide, and
 a downstream operation silently targets the wrong object.
@@ -1539,6 +1659,13 @@ a downstream operation silently targets the wrong object.
   raw model should be assumed **absent** — but the discrepancy is unresolved and could
   mean the two datasets differ. [OPEN: enumerate the model list per component in the GUI
   or with a probe, and settle whether `_HighPoly_Raw` survives on *any* component.]
+  **[SUPERSEDED for the export]** FINDINGS 2026-09-02 enumerated the model list from the
+  project XML: `<comp>_HighPoly_Raw` present for all 20 NA165 components. `-selectModel`
+  resolves a name only inside the ACTIVE component and fails with the same
+  `process 21856 ... 2147942487` a missing name gives; `ExportDeliverables.bat` now selects
+  the component first and exports its point clouds from `_HighPoly_Raw` (no
+  `_HighPoly_Textured` fallback any more). The probe above was not recorded as run with the
+  component selected.
 - **Mitigation.** `-duplicateSelectedModel` after step [1/8] would preserve
   `_HighPoly_Raw`. The command exists: "`duplicateSelectedModel` | | Duplicate the
   selected model (including textures)." [OFFICIAL: appbasics/allcommands]
@@ -1605,6 +1732,33 @@ a downstream operation silently targets the wrong object.
   [VERIFIED-and-fixed: FINDINGS 2026-07-28]
 - **Detection test.** Exercise every mode of a shared workflow at its **boundary** input
   count, not just at typical counts.
+
+### F-96 - A fallback after a failed `:run` can never succeed: the errors file is sticky
+- **Symptom (predicted, never run).** `GenerateModel.bat` `[8/8]` reports "adaptive unwrap
+  rejected this mesh - falling back to ...Unwrapping_Simplified_4x8k.xml", and the
+  component still ends in `:fail` (quit without saving), as it would with no fallback. The
+  owner's recipe added the fallback (2026-09-21) for exactly the meshes it cannot rescue:
+  `AdaptiveTexelSize` rejects some outright (`0x83000003` in seconds, scene unchanged -
+  NA167 077, NA165 c5).
+- **Cause.** `call :run -unwrap "%UnwrapSimplified%" || ( ... call :run -unwrap
+  "%UnwrapFallback%" || goto :fail )`. `:run` fails whenever `errors_<instance>.txt` is
+  non-empty after its command; `ErrorWriter.bat` only ever APPENDS to that file (any result
+  code but 0 and 1); nothing in `GenerateModel.bat` moves it before the fallback. The
+  rejected adaptive unwrap leaves it non-empty, so the fallback's own `:run` fails whatever
+  the fallback unwrap does. The general shape: any `|| ( retry )` around `:run` is dead
+  unless the retry first clears the marker - the 2026-09-02 sticky-errors design note
+  ("every small fault into a total run loss") again [VERIFIED-by-inspection: FINDINGS
+  2026-10-02 [PREFLIGHT] "GenerateModel.bat's unwrap fallback cannot succeed: the errors
+  file is sticky"; `GenerateModel.bat` `[8/8]` and `:run`].
+- **Detected by.** Reading the recipe while the preflight hooks were built; never run.
+- **Mitigation.** None applied - the recipe is the owner's [OPEN - owner recipe]. The fix
+  FINDINGS records: inside the `( ... )`, before the fallback's `:run`, move the file aside
+  (`move /y "%ErrorsFile%" "%ErrorPath%\expected_unwrap_%RS_INSTANCE%.txt" >nul`), keeping
+  the evidence without deleting it `.bat`-side (hard rule 4) - the shape `:try_filter`,
+  `:try_remove` and `:try_delete_model` in the same script already use (`11-...` sec. 2.3).
+- **Detection test.** Run `[8/8]` on a mesh `AdaptiveTexelSize` rejects (NA167 077) and read
+  whether the fallback's unwrap ran to completion before `:fail`; or a stub `:run` with a
+  pre-filled errors file around the same `|| ( ... )` shape. Minutes.
 
 ---
 
@@ -1727,7 +1881,7 @@ show 773.9 GB free for an entire run while the cache disk hits zero.
 
 ---
 
-## 12. F-62…F-70 — Windows / cmd traps that break the harness
+## 12. F-62…F-70, F-92…F-95 — Windows / cmd traps that break the harness
 
 Native Windows only — the production box has no WSL; `cmd`, `.bat`, PowerShell and VBS are
 the substrate. Every trap below was hit in practice.
@@ -1848,6 +2002,57 @@ the substrate. Every trap below was hit in practice.
 - **Cause.** Not established.
   [OPEN: NA167 #31 note, 2026-07-24 — watch for recurrence]
 - **Detection test.** Echo `%RealityScan%` at each phase boundary in long workflows.
+
+### F-92 - A NEGATIVE exit code passes `if errorlevel 1`
+- **Symptom.** A child that crashed is treated as a success: the workflow runs straight past
+  its check.
+- **Cause.** `if errorlevel N` is true for codes **greater than or equal to** N, so a negative
+  code (a crashed interpreter, an NTSTATUS) is "below 1" and the check is false. Measured
+  2026-10-02 on Windows 11 26200 with stub scripts: a child exiting -5 ran past
+  `if errorlevel 1` [VERIFIED: `SetVariables.bat` contract comment, "measured 2026-10-02"].
+- **Mitigation.** The preflight gate's caller contract is "NEVER negative":
+  `SetVariables.bat` maps any code below 1 from the gate to `5`, and proves an interpreter
+  with `if errorlevel 1 ... & if not errorlevel 0 ...` (`:preflightProve`).
+- **Detection test.** A stub `.bat` that `exit /b -5`, called under the check in question.
+
+### F-93 - A real variable named `ERRORLEVEL` hides cmd's own from every script
+- **Symptom.** Every `%errorlevel%` reads one constant; a gate that exited 4 came back to the
+  launcher as 0 (measured 2026-10-02).
+- **Cause.** `set errorlevel=0` (from anyone, any time) creates a variable that **shadows** the
+  dynamic `%errorlevel%` for the rest of that shell and every script it starts. A related
+  trap in the test for it: `set ERRORLEVEL 2>nul |` asks for a name ending in a SPACE and
+  finds nothing - no space before the pipe.
+- **Mitigation.** `SetVariables.bat` removes such a variable FIRST, before anything there can
+  fail, with a warning, and the removal holds for the rest of the workflow (it runs in the
+  caller's scope) [VERIFIED-by-inspection: `SetVariables.bat` header].
+- **Detection test.** `set ERRORLEVEL` in the shell that launches the workflow: any output is
+  the trap.
+
+### F-94 - `set NAME=value && script.bat` stores `value ` WITH the trailing space
+- **Symptom.** Two readers of one switch disagree: `set RS_PREFLIGHT=off && X.bat` stored
+  `off ` - a bypass to Python, which strips blanks, and none to the `.bat` that compared the
+  raw value, so the gate printed BYPASSED while the `.bat` pushed pins into an unverified run
+  (review 2026-10-02).
+- **Cause.** cmd keeps the space in front of the `&&` as part of the value.
+- **Mitigation.** Both sides read such a switch the same way: the `.bat` side through
+  `for /f "tokens=1,2"` (one token, nothing after it), the Python side with the same rule
+  (`rs_preflight.bypassed`, `rs_preflight.export_frame`,
+  `export_deliverables.local_frame_declared`), so `off ` is off and
+  `RS_ALLOW_UNPINNED_CRS=1 ` is the local frame everywhere, and a test holds the readers together
+  [VERIFIED-by-inspection: `SetVariables.bat`, `ExportDeliverables.bat`, `rs_preflight.py`].
+- **Detection test.** `set "NAME=value"` (quoted) never stores the space; echo `[%NAME%]`.
+
+### F-95 - A `.bat` interpreter shim invoked WITHOUT `call` never returns
+- **Symptom.** The workflow ends at the interpreter call with exit 0; nothing after it runs.
+- **Cause.** When `RS_PYTHON` (or `python` on PATH) is itself a `.bat` shim - pyenv-win's is -
+  invoking it without `call` transfers control to it for good.
+- **Mitigation.** The contract in `SetVariables.bat`: `pushd "%RS_REPO_ROOT%"`,
+  `call %RS_PYTHON_CMD% -m modules....`, errorlevel into a variable BEFORE `popd`, no quotes
+  around the variable (a path value carries its own, and `py -3` is two words); every
+  candidate interpreter is proven with `-c "import sys"` first (the Microsoft Store `python`
+  stub prints an advert and runs nothing) [VERIFIED-by-inspection: `SetVariables.bat`].
+- **Detection test.** `where python` / `echo %RS_PYTHON%`: a `.bat` or `.cmd` there needs
+  `call`.
 
 ---
 
@@ -2141,6 +2346,24 @@ Do **not** conclude the label is missing — it resolved ten times earlier in th
 7. Confirm the boot pinned `appAutoSaveMode=false`; a `20534 PROJECT_AUTOSAVE` line in any
    marker means it did not (F-79).
 8. Confirm free space on the **cache** drive, not only the project drive (F-71).
+9. Run `python -m modules.rs_preflight --check --workflow <script>` and read every BLOCK and
+   WARN: install, first launch, install format files, params files against their GUI
+   universe, app pins against the registry (F-15, F-89, F-91). The launchers run the same
+   gate and stop on a BLOCK; this is the look before the run.
+
+### P-13. "The export is in the wrong place" (equator, the other pole, or vertices hundreds of km from the site)
+1. Read `exportCoordinateSystemType` in the `.rsInfo` `<Model>` tag: `0` or `3` is the frame,
+   not the place (F-89) - re-export with a type 2 profile, CRS pinned.
+2. Type 2 with `settingsRotation` not `0 0 0`: the matrix is permuted and the vertices lie
+   far from zero - how far depends on the component's offset (NA167 048: ~9.76 M; NA168:
+   ~350 km from the site), so read the rotation, not the magnitude (F-88) - re-export with
+   zero rotation.
+3. Type 1 / 2, unrotated, northing exactly 10,000,000 m off the nav (NA167: about -9.37 M
+   under `epsg:32653` for a 5.7 N site): the
+   alignment is in the other hemisphere, or the export was pinned to the wrong twin (F-90).
+   Settle which with a zone-tagged flight log BEFORE anything is re-exported.
+4. All of the above in one command: `python -m modules.export_oracle <folder> --preset <xml>
+   --crs epsg:NNNNN --flight-log <log> --expect-type N` (exit 2 names the code).
 
 ---
 
@@ -2157,7 +2380,7 @@ Every `[OPEN]` in this document, with the cheapest probe that would settle it.
 | O-5 | Can the rigid-glue behaviour be reproduced on demand? | §4 | Two zero-shared components + `merge_georef`; expect glue. Queued probe (c). |
 | O-6 | Does `sfmMergeGeoreferencedComponents` work when the components are *properly* georeferenced (not prior-weighted at 10 m)? | F-13 | Re-run D1/D2 with priors-v2 components. Queued; never run. |
 | O-7 | What regexp dialect (if any) does `-selectImage` accept? | F-12 | Forum-mine for a staff reply; a bisection over dialects has already failed. |
-| O-8 | Does the hand-merged 13-column flight-log format survive a RealityScan update? | F-15 | `findstr /c:"B438A617" "C:\Program Files\Epic Games\RealityScan_2.2\flightlogs.xml"` after every update. Seconds. |
+| O-8 | ~~Does the hand-merged 13-column flight-log format survive a RealityScan update?~~ **ANSWERED 2026-08-16: no** - the install was stock again (`modules/flightlog_format.py` docstring, F-15). | F-15 | None needed: the align module asserts the format before every import, and the preflight gate checks and repairs it before every execution. By hand: `findstr /c:"B438A617" "C:\Program Files\Epic Games\RealityScan_2.2\flightlogs.xml"`. Seconds. |
 | O-9 | What are `21856` and `21896` in the process-ID space? | §2.3 | Fire `-selectModel` alone and read the marker's process id (confirms 21856); bracket a boot/quit and read `21896`'s neighbours. Minutes. |
 | O-10 | What does the `timeout` argument of `-writeProgress <file> <timeout>` actually bound? | §2.4 | Production passes `600` and multi-hour runs keep emitting progress, so it clearly does not stop writing after 600 s [INFERRED-by-consequence]. Settle by passing `5` and watching whether lines stop. Minutes. |
 | O-11 | Why does `-selectModel <tag>_HighPoly` return the empty-selection code in every cleanup loop? | F-55 | Dump the model list at that point in the recipe (GUI or a probe) and see which name exists. Blocks the `GenerateModel` error-whitelist redesign (queued probe (e)). |
@@ -2171,9 +2394,14 @@ Every `[OPEN]` in this document, with the cheapest probe that would settle it.
 | O-19 | Why does an attempt whose scene contains a previously fused `.rsalign` harvest **zero** sidecars? | F-83 | Import two small components, merge, export; in a fresh scene import that fused file plus a third component, merge, export, and sweep for `xcr:Position`. ~10 min. Did not recur in `merged5`, so it may not reproduce. |
 | O-20 | Does `-exportRegistration` with no params XML block on a GUI dialog, or on something else? | F-78 | Run it once under `RS_HEADLESS=0` and look at the screen. Minutes. Currently [INFERRED]. |
 | O-21 | Does `setMinComponentSize` gate **selection** as well as export? | F-07 | The Help attaches the condition only to `exportXMP` / `exportLatestComponents`. Align a scene that yields a sub-5-camera component, then try to reach it by peel at `1` vs `5`. Hardening cell U5. |
-| O-22 | Does `<comp>_HighPoly_Raw` survive the model recipe on *any* component? | F-55 | The 2026-07-29 export probe says no (`err:5601`); FINDINGS 2026-07-28 and HANDOFF 2026-07-29 both say yes. Enumerate the model list per component in the GUI or with a probe. Minutes, settles a live internal contradiction. |
+| O-22 | Does `<comp>_HighPoly_Raw` survive the model recipe on *any* component? | F-55 | The 2026-07-29 export probe says no (`err:5601`); FINDINGS 2026-07-28 and HANDOFF 2026-07-29 both say yes. Enumerate the model list per component in the GUI or with a probe. Minutes, settles a live internal contradiction. **Largely settled**: FINDINGS 2026-09-02 read `_HighPoly_Raw` in the project XML of every NA165 component - the `err:5601` was `-selectModel` without the component selected (`10-...` sec. 5.4). |
 | O-23 | What does a second instance do when it opens a project already open, with `allowReadOnly=false` (the default)? | F-33 | Boot RS1, `-load` a project, boot RS2, `-load` the same project, read the marker. Minutes. |
 | O-24 | Which of `delete` / `recover` / `abort` / `ask` does a headless `-load` actually exhibit for `appAutoSaveCliHandling`? | F-79 | Create an autosave (enable autosave, make a change, kill the instance), then `-load` under each of the four values and observe. The `ask` case is the one that could hang an unattended run. |
 | O-25 | Do `-pauseInstance` / `-unpauseInstance` / `-abortInstance` leave a loadable scene, and do they emit a marker line? | F-37 | Abort a small align, read `errors_<inst>.txt` / `results_<inst>.log`, then reload the project. Minutes. Documented but never exercised here. |
 | O-26 | Is `startRealityScan.bat`'s reuse-branch `-deleteAutosave` an invalid command? | F-79 | The Help defines `deleteAutosave` only as an optional parameter of `load`. Take the reuse branch once with a live instance and grep `errors_<inst>.txt` for `2181038176` (`0x82000060`). Seconds. |
-| O-27 | Does an instance reused by `startRealityScan.bat` really run without the error hook? | F-30 | The reuse branch `goto :eof`s before the `-set` quartet. Boot an instance by hand with no hook, take the reuse branch, run a known-bad operation and check whether `errors_<inst>.txt` is written at all. Minutes; would confirm a silent-total-blindness path. |
+| O-27 | Does an instance reused by `startRealityScan.bat` really run without the error hook? | F-30 | The reuse branch `goto :eof`s before the `-set` quartet. Boot an instance by hand with no hook, take the reuse branch, run a known-bad operation and check whether `errors_<inst>.txt` is written at all. Minutes; would confirm a silent-total-blindness path. *(Since 2026-10-02 the reuse branch applies the five app pins - not `appProcessExecCmd` - before returning, F-30; the question stands for the hook.)* |
+| O-28 | How did NA167 H2075's alignments come to be imported under UTM 53 SOUTH? | F-90 | Read the CRS of the import out of that campaign's saved alignment projects and align logs. Decides whether a path that bypasses the zone-tag derivation still exists. |
+| O-29 | Does RealityScan re-read `flightlogs.xml` / `calibration.xml` per import? The gate assumes it reads them at start only and refuses a reused or attached instance older than a repaired file. | F-15 | Repair the file under a running smoke instance, import a log that needs the new format, read `absPrior` / `absu*` from the saved `.rsproj`. ~5 min. |
+| O-30 | Does the FBX writer honour normals off and the layer keys off? Seen on OBJ only; the oracle only WARNs on FBX until it is. | F-89 | Read the `.rsInfo` echo and the texture files of the first real Unreal-profile export. Minutes. |
+| O-31 | Does RealityScan read past an XML comment in an export, unwrap or texture preset? None carrying one has been run; every rewritten export preset and `GenerateModel.bat`'s three texture / unwrap profiles now open with one, and those three have no oracle [FINDINGS 2026-10-02 [PREFLIGHT] `--` entry; `09-...` question 36]. | F-91 | The first `GenerateModel.bat` run: confirm 16K pages and the `AdaptiveTexelSize` style in the model report; if wrong, remove the comments. One component. |
+| O-32 | Will the owner adopt the F-96 fix (move the errors file aside before the unwrap fallback), or drop the fallback? Until then a mesh `AdaptiveTexelSize` rejects fails its component. | F-96 | Owner decision; then one rejected mesh (NA167 077) through `[8/8]`. |

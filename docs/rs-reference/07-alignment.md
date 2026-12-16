@@ -376,7 +376,24 @@ mechanics live in `03-settings-keys.md`.]
 
 ### 2.6 The repo's replay loop, and the bug in it
 
-`AlignZone.bat` and `GrowZone.bat` parse `AlignmentParams.xml` and replay each row:
+**Status 2026-10-03: the filter below is gone from every shipped align script; the text is
+kept as the record.** `AlignZone.bat` replaced it on 2026-08-15 with a loop that applies
+EVERY entry (a key must start with a letter, an empty value is skipped, an `app*` key stops
+the run, zero settings applied stops the run; FINDINGS `[NA168] 2026-08-15`).
+GrowZone.bat, CalibCellAlign.bat and
+AlignImagesFromFolder.bat took that loop line for line on 2026-10-03 (owner decision,
+"conservative accuracies"), proven under cmd to send AlignZone's 35 `-set` pairs over the
+shipped file [VERIFIED: `testing/test_align_all_keys.py`; FINDINGS 2026-10-03, align keys].
+(NightGrow.bat took it too and was archived the same day: FINDINGS 2026-10-03 [HARNESS].
+CalibCellAlign.bat and AlignImagesFromFolder.bat followed on 2026-10-04, archived with their
+only callers to `archive/legacy_scripts/`: FINDINGS 2026-10-04 [HARNESS]. GrowZone.bat is
+the one port still shipped.)
+Property 1 below therefore describes the old loop; the caveat in it and property 2 still
+hold. Whether an `s<NNN>l` id sent by `-set` lands in the slot sec. 4.3 names is still
+[INFERRED].
+
+Until then `AlignZone.bat` and `GrowZone.bat` parsed `AlignmentParams.xml` and replayed each
+row:
 
 ```bat
 for /f usebackq^ tokens^=2^,4^ delims^=^" %%A in ("%AlignmentParams%") do (
@@ -425,7 +442,7 @@ what every production align has run with since 2026-07-25.
 |---|---|---|---|---|---|
 | `sfmFeatureDetectionQuality` | enum | `High` | `High` `Normal` | `RealityScan.FeatureDetector.RSa1` | "Choose the quality level for detecting features in images. Setting it to High improves feature detection, resulting in a more precise alignment process, but increases processing time and RAM usage." [OFFICIAL: appbasics/alignsettings]. See the contradiction in §3.7. |
 | `sfmMaxFeaturesPerMpx` | int | `10000` | any positive int | `0x36b0` (14000) | "Set the maximum number of features per megapixel … Using more features may slow processing but can result in less components." [OFFICIAL] Raised for low-texture seabed [VERIFIED-as-decision: docs/settings-evaluation-2026-07 §4]. |
-| `sfmMaxFeaturesPerImage` | int | `40000` | any positive int | `0xc350` (50000) | Same idea, per image. The default is directly observable: an align run **without** the settings replay logged `Detected 40000 features in image '…'` for every one of 1,476 inputs [VERIFIED-by-inspection: `testing/results/z14_forensic_rslog.txt`]. |
+| `sfmMaxFeaturesPerImage` | int | `40000` | any positive int | `0x61a8` (25000) since 2026-08-16 (commit `173a516`; `0xc350` = 50000 before) | Same idea, per image. The default is directly observable: an align run **without** the settings replay logged `Detected 40000 features in image '…'` for every one of 1,476 inputs [VERIFIED-by-inspection: `testing/results/z14_forensic_rslog.txt`]. |
 | `sfmImagesOverlap` | enum | `Medium` | `Low` `Medium` `High` | `Medium` | See §3.6 — the direction of this control is genuinely unsettled. |
 | `sfmImageDownscaleFactor` | int | `1` | `1`,`2`,`4`,… | `1` | "A multiplier by which the size of an image is reduced before feature detection. In order to get the best precision, use full image resolution (downscale factor 1)." [OFFICIAL] Never varied here [OPEN]. |
 | `sfmMaxFeatureReprojectionError` | float | `2.0` | Epic: ≤ `3` px | `1.29999995` | "Internal precision level used during alignment. We recommend you to set it maximum to 3px." [OFFICIAL] Never A/B'd here. |
@@ -443,19 +460,95 @@ strongly they influence the alignment." [OFFICIAL: appbasics/alignsettings]
 | Key | Type | Default | Repo | Applied in production? | Meaning |
 |---|---|---|---|---|---|
 | `sfmEnableCameraPrior` | bool | `true` | `true` | **yes** | GUI "Use camera priors for georeferencing". "When set to Yes, prior positions for the images are used in the alignment process **and** for georeferencing the scene." [OFFICIAL] Pose priors participate inside the bundle adjustment and make the resulting components georeferenced [VERIFIED: docs/settings-evaluation-2026-07 §4–§5]. Kept ON always. |
-| `sfmCameraPriorAccuracyX` | float | `10.0` | `s235l=5.0` | **no** — filtered out, see §2.6 | "Specify the accuracy of the cameras' prior positions. It defines the range, in which the calculated positions are going to be considered as equal to the prior values." [OFFICIAL] |
-| `sfmCameraPriorAccuracyY` | float | `10.0` | `s236l=5.0` | **no** | as above |
-| `sfmCameraPriorAccuracyZ` | float | `20.0` | `s237l=0.5` | **no** | as above |
+| `sfmCameraPriorAccuracyX` | float | `10.0` | `s235l=10.0` (was 5.0 until 2026-10-03) | **yes since 2026-10-03** in every align script (AlignZone since 2026-08-15); filtered out before, sec. 2.6; slot [INFERRED] | "Specify the accuracy of the cameras' prior positions. It defines the range, in which the calculated positions are going to be considered as equal to the prior values." [OFFICIAL] |
+| `sfmCameraPriorAccuracyY` | float | `10.0` | `s236l=10.0` (was 5.0) | **yes**, as above | as above |
+| `sfmCameraPriorAccuracyZ` | float | `20.0` | `s237l=20.0` (was 0.5) | **yes**, as above | as above |
 | `sfmCameraPriorWeight` | float | `1.0` | `10.0` | yes | "Position prior hardness … The greater the value, the closer the calculated positions are going to be to the prior positions. This may change the visual connections between cameras." [OFFICIAL] Kept at 10.0 as proven on this data class (NA167 zone_13, 93.4 %); documented fallback 1.0 if a zone under-registers, **never exercised** [VERIFIED-as-in-use: settings-evaluation §4] [OPEN: the weight has never been A/B'd]. |
-| `sfmCameraPriorAccuracyYaw` | float | `10.0` | `10.0` | yes | "Yaw/Pitch/Roll accuracy … defines the range, in which the calculated orientations are going to be considered as equal to the prior values." [OFFICIAL] |
-| `sfmCameraPriorAccuracyPitch` | float | `10.0` | `10.0` | yes | as above |
-| `sfmCameraPriorAccuracyRoll` | float | `10.0` | `10.0` | yes | as above |
+| `sfmCameraPriorAccuracyYaw` | float | `10.0` | `15.0` (was 10.0 until 2026-10-03) | yes | "Yaw/Pitch/Roll accuracy … defines the range, in which the calculated orientations are going to be considered as equal to the prior values." [OFFICIAL] |
+| `sfmCameraPriorAccuracyPitch` | float | `10.0` | `30.0` (was 10.0) | yes | as above |
+| `sfmCameraPriorAccuracyRoll` | float | `10.0` | `15.0` (was 10.0) | yes | as above |
 | `sfmCameraPriorWeightOrientation` | float | `1.0` | `10.0` | yes | "Orientation prior hardness …" [OFFICIAL] |
 | `sfmCameraDepthmapWeight` | float | — | `0.05` | yes | [UNDOCUMENTED: present in `AlignmentParams.xml` and the 2.2 binary; no Help coverage and no identified GUI control]. What it weights is unknown. [OPEN] |
 
 Note the units asymmetry: position accuracies are in **project CRS units** (metres here);
 YPR accuracies are in **degrees** [OFFICIAL: appbasics/alignsettings "Units — The units of
 the coordinate system in which the cameras' priors and their accuracies are displayed"].
+
+**Owner policy (2026-10-03), the owner's words in reply to "Port AlignZone's loop?"
+(HANDOFF 2026-10-02 decision 5): "We always want to err on the side of conservative for
+accuracies with RealityScan; recommendation accepted."** Every align applies the
+accuracies `AlignmentParams.xml` names - the seven `s2NNl` ids included - never what an
+instance was left holding (the all-keys loop above, ported 2026-10-03).
+[VERIFIED-as-decision: FINDINGS 2026-10-03, owner decisions]
+
+**The direction, ruled by the owner on 2026-10-03 ("Should I loosen the prior accuracies?
+Yes"; HANDOFF 2026-10-03 decision 2): a stated accuracy is never TIGHTER than the evidence
+supports or an owner decision.** Conservative means a larger value: a prior's accuracy
+"defines the range, in which the calculated positions are going to be considered as equal
+to the prior values" [OFFICIAL, row above], so a larger value claims less certainty, and
+this pipeline has measured the cost of tight position priors (sec. 6.3, 1/1/0.1 against
+10/10/1) and of tight orientation priors (sec. 6.4, 5 deg against 15 deg).
+[VERIFIED-as-decision: FINDINGS 2026-10-03, prior accuracies loosened]
+
+**How the rule sets the global keys.** The flight log's per-image accuracies are the ones in
+force for every image whose row states them: an input's accuracy comes either from "Global
+camera prior settings" or from its own custom values [OFFICIAL: appbasics/camerasettings_priors],
+the import with `ifUsePosAcc`/`ifUseOriAcc` sets custom values per image [INFERRED, sec. 2.6
+caveat], and the bow 2x2 moved components and scale by changing only the log's accuracy
+columns while the global keys were filtered out of every cell (sec. 2.6, 6.3) [INFERRED from
+that cell]. So a global reaches only a row that states no accuracy - a foreign or
+hand-made log, or an import that dropped the columns (it happened twice before 2026-08-16,
+sec. 6.1; `flightlog_format.assert_format_installed` now refuses that import). Each global
+is therefore the LARGER of RealityScan's documented default for its slot and the loosest
+per-image accuracy the flight-log writers state for it
+(`georeference_images.PRIOR_ACCURACY_DEFAULTS` / `MOUNTS` / `ASSUMED_MOUNT_DEFAULTS`,
+shared by geoall.py): such a row is never claimed tighter than RealityScan claims with no
+params file at all, nor tighter than its own camera's row would claim.
+
+| Accuracy | Until 2026-10-03 | Writers, per image | NA167 log, every row | RealityScan default | `AlignmentParams.xml` now |
+|---|---|---|---|---|---|
+| camera prior X / Y (`s235l` / `s236l`) | `5.0` m | 10 m | 10 m | `10.0` m | **`10.0`** |
+| camera prior Z (`s237l`) | `0.5` m | 1.0 m | 1.0 m | `20.0` m | **`20.0`** |
+| yaw / roll | `10.0` deg | 15 deg | 5 / 10 / 30 by camera | `10.0` deg | **`15.0`** |
+| pitch | `10.0` deg | 15 deg; zeuss and an unmeasured mount 30; legacy camupper / cammid / camlower 15 (owner, 2026-10-06; were 10 / 10 / 5) | 5 / 10 / 30 by camera | `10.0` deg | **`30.0`** |
+| control point X / Y / Z (`s251l`-`s253l`) | `0.05` / `0.05` / `0.1` | - | - | `0.05` / `0.05` / `0.10` | unchanged |
+| defined distance (`s254l`) | `0.001` | - | - | `0.10` | **`0.1`** |
+
+[VERIFIED-by-inspection: `AlignmentParams.xml`; the writers' tables; all 22,735 rows of
+`<NA167>/raw/nav/flight_log_53N.txt` (camlower 4,776 rows at 5 / 5 / 5 deg, camupper 4,672
+at 10 / 10 / 10, zeuss 13,287 at 30 / 30 / 30, all at 10 / 10 / 1.0 m - written in 2026-01
+by an earlier writer); defaults OFFICIAL: tutorials/setkeyvaluetable, 2026-10-03; pinned by
+`testing/test_alignment_accuracies.py`]
+
+- **Z is 20 m, RealityScan's default, not the writers' 1.0 m.** The writers' 1.0 m stays in
+  force for every row they write whatever the global says, so 1.0 here would change nothing
+  for them; for a row that states nothing, the 1.0 m evidence (the bow 2x2) is about rows of
+  ROV nav, not about that row, and 1.0 would claim more than is known. 20 m is also never
+  tighter than a run that raises the writers' altitude-accuracy knob. If the precedence
+  above ever proved wrong, the global would govern every image and Z = 20 m would be an
+  untested setting, 20x looser than the proven 1.0 m - the cell that settles the precedence
+  (sec. 2.6 caveat) would show it.
+- **Pitch is 30 deg**, the loosest pitch accuracy any writer states (zeuss; the assumed
+  mount of an unmeasured family), so a camera whose row lost its accuracy is never claimed
+  tighter than its own row; every row states yaw and roll at 15 deg.
+- **`s254l` 0.1 and the control-point rows at their defaults**: no distance constraint and
+  no control point has ever been defined through this CLI (sec. 3.3), so there is no
+  evidence for any other value.
+- **The writers and the 2026-07-26 orientation decision (15 deg, sec. 6.4)**: every
+  per-image orientation accuracy is at or above it. The legacy pitch accuracies
+  (`legacy_camupper` / `legacy_cammid` 10 deg, `legacy_camlower` 5 deg, in `MOUNTS` and
+  `cameras.json`) were the last below it: that decision did not address them, they were
+  set to 15 on 2026-10-03 and put back the same evening on review [VERIFIED-as-decision:
+  FINDINGS 2026-10-03, prior accuracies loosened, CORRECTED], and the owner decided 15 on
+  2026-10-06 (HANDOFF 2026-10-03 decision 9) [VERIFIED-as-decision: FINDINGS 2026-10-06].
+  Tilts unchanged. The global pitch of 30 bounds them either way. The NA167 log predates the current writer and is source data; NA167 is
+  already aligned.
+- **What it changes**: future aligns only, through every align script's all-keys loop
+  (AlignZone.bat since 2026-08-15, the others since 2026-10-03; FINDINGS 2026-10-03, align
+  keys), and only where a global is reached. Swept `-set` values persist in an instance
+  (sec. 2.6), so an instance keeps the old values until its next align replays the file.
+- Still [INFERRED], neither isolated by a cell: the slot mapping (sec. 4.3; 10 / 10 / 20 is
+  the defaults' own pattern) and the per-image precedence above.
 
 ### 3.3 Control-point priors
 
@@ -470,10 +563,10 @@ failure of §10.5 impossible rather than merely detectable.
 | Key | Type | Default | Repo | Applied? | Meaning |
 |---|---|---|---|---|---|
 | `sfmControPointImageMeasAccuracy` *(Epic's spelling: no `l` in "Control")* | float | `2.0` | `4.0` | **yes** | "Image measurements accuracy [px] — A value that defines the deviations' range of the manually placed control points in the images." [OFFICIAL] The corrected spelling `sfmControlPointImageMeasAccuracy` does **not** exist in the 2.2 binary — the typo is load-bearing [VERIFIED: binary string sweep]. |
-| `sfmControlPointXAccuracy` | float | `0.05` | `s251l=0.05` | no | GCP position accuracy per coordinate [OFFICIAL] |
-| `sfmControlPointYAccuracy` | float | `0.05` | `s252l=0.05` | no | as above |
-| `sfmControlPointZAccuracy` | float | `0.10` | `s253l=0.1` | no | as above |
-| `sfmDefinedDistanceAccuracy` | float | `0.10` | `s254l=0.001` | no | "Set the value of the usual accuracy of distance constraint." [OFFICIAL] |
+| `sfmControlPointXAccuracy` | float | `0.05` | `s251l=0.05` | yes since 2026-10-03 (all-keys loop, sec. 2.6; AlignZone since 2026-08-15), inert: nothing consumes it | GCP position accuracy per coordinate [OFFICIAL] |
+| `sfmControlPointYAccuracy` | float | `0.05` | `s252l=0.05` | as above | as above |
+| `sfmControlPointZAccuracy` | float | `0.10` | `s253l=0.1` | as above | as above |
+| `sfmDefinedDistanceAccuracy` | float | `0.10` | `s254l=0.1` (was 0.001 until 2026-10-03, sec. 3.2) | as above | "Set the value of the usual accuracy of distance constraint." [OFFICIAL] |
 
 ### 3.4 Draft mode
 
@@ -645,6 +738,10 @@ defaults.** Exactly these `.bat` files reference `AlignmentParams.xml`: `AlignZo
 `-newScene` → `-add`/`:grow` → `-importFlightLog` → `-align` with whatever the instance
 happens to hold.
 [VERIFIED-by-inspection: `grep -l AlignmentParams RS_CLI/Scripts/*.bat`, 2026-08-04]
+(Since then every one of those files but `AlignZone.bat` and `GrowZone.bat` has been archived
+to `archive/legacy_scripts/` - the probes and the two non-replaying scripts on 2026-08-07,
+`AlignImagesFromFolder.bat` on 2026-10-04 - so no shipped align workflow runs on instance
+defaults any more.)
 
 Consequences, both load-bearing for reading §7.1:
 
@@ -657,7 +754,7 @@ Consequences, both load-bearing for reading §7.1:
 - The zone_14 forensic log is the proof case: its only `set` commands are the five
   `app*` ones from `startRealityScan.bat`, and it detected exactly `40000` features per
   image — RealityScan's documented `sfmMaxFeaturesPerImage` default, not the profile's
-  `0xc350` (§8.1).
+  `0xc350` of the time (§8.1; `0x61a8` since 2026-08-16).
 
 Fix if you need those two workflows to be reproducible: copy the eight-line replay block
 from `AlignZone.bat` (lines 80–88) into them verbatim.
@@ -668,19 +765,19 @@ from `AlignZone.bat` (lines 80–88) into them verbatim.
 
 | # | `key` | `value` | Applied by the replay loop? | Notes |
 |---:|---|---|---|---|
-| 1 | `s237l` | `0.5` | no | occupies the `sfmCameraPriorAccuracyZ` slot [INFERRED] |
+| 1 | `s237l` | `20.0` (was `0.5` until 2026-10-03, sec. 3.2) | yes since 2026-10-03 (AlignZone since 2026-08-15) | occupies the `sfmCameraPriorAccuracyZ` slot [INFERRED] |
 | 2 | `sfmFeatureDetectionQuality` | `RealityScan.FeatureDetector.RSa1` | yes | §3.7 |
-| 3 | `s251l` | `0.05` | no | `sfmControlPointXAccuracy` slot [INFERRED] |
-| 4 | `sfmMaxFeaturesPerImage` | `0xc350` | yes | = 50000 |
+| 3 | `s251l` | `0.05` | yes, as row 1 | `sfmControlPointXAccuracy` slot [INFERRED] |
+| 4 | `sfmMaxFeaturesPerImage` | `0x61a8` | yes | = 25000 since 2026-08-16 (commit `173a516`); `0xc350` = 50000 before |
 | 5 | `sfmForceComponentRematch` | `false` | yes | merge-stage tool |
 | 6 | `sfmDistortionModel` | `Division` | yes | preceded in the file by a 4-line XML comment recording that this is a global fallback for a mixed rig |
-| 7 | `sfmCameraPriorAccuracyRoll` | `10.0` | yes | degrees |
+| 7 | `sfmCameraPriorAccuracyRoll` | `15.0` (was `10.0`) | yes | degrees |
 | 8 | `sfmMaxFeatureReprojectionError` | `1.29999995` | yes | px |
 | 9 | `sfmMaxFeaturesPerMpx` | `0x36b0` | yes | = 14000 |
 | 10 | `sfmGPUAcceleration` | `true` | yes | [UNDOCUMENTED key] |
 | 11 | `sfmBackgroundDetectThreadPriority` | `Low` | yes | [UNDOCUMENTED key] |
 | 12 | `sfmCameraPriorWeightOrientation` | `10.0` | yes | |
-| 13 | `s236l` | `5.0` | no | `sfmCameraPriorAccuracyY` slot [INFERRED] |
+| 13 | `s236l` | `10.0` (was `5.0`) | yes, as row 1 | `sfmCameraPriorAccuracyY` slot [INFERRED] |
 | 14 | `sfmEnableCameraPrior` | `true` | yes | |
 | 15 | `lisPreferImagesAsFeatureSource` | `false` | yes | the only `lis*` row |
 | 16 | `sfmCameraPriorWeight` | `10.0` | yes | |
@@ -691,20 +788,22 @@ from `AlignZone.bat` (lines 80–88) into them verbatim.
 | 21 | `sfmDetectorSensitivity` | `Ultra` | yes | |
 | 22 | `sfmImageDownscaleFactorDraftMode` | `2` | yes | draft only |
 | 23 | `sfmMergeGeoreferencedComponents` | `false` | yes | pass-1 policy |
-| 24 | `s252l` | `0.05` | no | `sfmControlPointYAccuracy` slot [INFERRED] |
-| 25 | `sfmCameraPriorAccuracyPitch` | `10.0` | yes | degrees |
+| 24 | `s252l` | `0.05` | yes, as row 1 | `sfmControlPointYAccuracy` slot [INFERRED] |
+| 25 | `sfmCameraPriorAccuracyPitch` | `30.0` (was `10.0`) | yes | degrees |
 | 26 | `sfmFinalModelOptimizationDraftMode` | `false` | yes | draft only |
-| 27 | `sfmCameraPriorAccuracyYaw` | `10.0` | yes | degrees |
+| 27 | `sfmCameraPriorAccuracyYaw` | `15.0` (was `10.0`) | yes | degrees |
 | 28 | `sfmImagesOverlapDraftMode` | `Medium` | yes | draft only |
 | 29 | `sfmBackgroundDetectFeatures` | `false` | yes | [UNDOCUMENTED key] |
 | 30 | `sfmImageDownscaleFactor` | `1` | yes | full resolution |
-| 31 | `s235l` | `5.0` | no | `sfmCameraPriorAccuracyX` slot [INFERRED] |
-| 32 | `s253l` | `0.1` | no | `sfmControlPointZAccuracy` slot [INFERRED] |
+| 31 | `s235l` | `10.0` (was `5.0`) | yes, as row 1 | `sfmCameraPriorAccuracyX` slot [INFERRED] |
+| 32 | `s253l` | `0.1` | yes, as row 1 | `sfmControlPointZAccuracy` slot [INFERRED] |
 | 33 | `sfmAutoReconRegionAfterAlignment` | `false` | yes | |
 | 34 | `sfmEnableAutoSuggestions` | `true` | yes | [UNDOCUMENTED key] |
-| 35 | `s254l` | `0.001` | no | `sfmDefinedDistanceAccuracy` slot [INFERRED] |
+| 35 | `s254l` | `0.1` (was `0.001`) | yes, as row 1 | `sfmDefinedDistanceAccuracy` slot [INFERRED] |
 
-[VERIFIED-by-inspection: `RS_CLI/Metadata/AlignmentParams.xml`, read 2026-08-04]
+[VERIFIED-by-inspection: `RS_CLI/Metadata/AlignmentParams.xml`, read 2026-08-04; the ten
+accuracy rows (1, 3, 7, 13, 24, 25, 27, 31, 32, 35) re-read 2026-10-03, after the owner's
+"loosen" ruling (sec. 3.2), which also put a justifying XML comment above each changed row]
 
 Entry order in the file is arbitrary (the exporter does not sort), and the replay loop is
 order-insensitive because each row is an independent `-set`.
@@ -719,7 +818,8 @@ plus matching strings in the binary. [UNDOCUMENTED]
 The slot mapping in the table above is [INFERRED] from two things: the exporter's slot
 order and the magnitude match to the documented defaults (camera prior 10/10/20 ↔
 `5.0/5.0/0.5`; control point 0.05/0.05/0.10 and defined distance 0.10 ↔
-`0.05/0.05/0.1/0.001`).
+`0.05/0.05/0.1/0.001` - the GUI export's values, before the 2026-10-03 loosening of sec.
+3.2 set the camera-prior three to the defaults' own 10/10/20 and `s254l` to 0.1).
 
 [OPEN — one minute with the GUI: `-set "sfmCameraPriorAccuracyZ=99"`, re-export the
 Alignment Settings panel, and see which `s<NNN>l` entry became `99`. Alternative with no
@@ -731,8 +831,9 @@ These alignment-relevant keys are absent from the file, so they keep whatever th
 last had (which persists across restarts):
 
 - `sfmCameraPriorAccuracyX/Y/Z`, `sfmControlPointXAccuracy/Y/Z`,
-  `sfmDefinedDistanceAccuracy` — present only under their `s<NNN>l` aliases, which the
-  replay filter drops (§2.6).
+  `sfmDefinedDistanceAccuracy` - present only under their `s<NNN>l` aliases, which the old
+  replay filter dropped and every align script replays since 2026-10-03 (sec. 2.6; values
+  and their reasons sec. 3.2).
 - `sfmFinalModelOptimization` — the **non-draft** counterpart of
   `sfmFinalModelOptimizationDraftMode`. The Help documents only the draft variant; the
   string exists in the 2.2 binary [UNDOCUMENTED]. Given the draft doc's "strongly
@@ -750,9 +851,13 @@ last had (which persists across restarts):
 2. **Edit by hand for known keys.** Because the file is consumed by a `-set` replay, not
    handed to a command, adding a row with the *documented* key name works and is the
    recommended fix for the accuracy keys — e.g. add
-   `<entry key="sfmCameraPriorAccuracyZ" value="0.5"/>` next to `s237l`.
-3. **Keep the `sfm`/`lis` prefix**, or extend the filter. Any key not starting `sfm` or
-   `lis` is silently dropped by the current loop.
+   `<entry key="sfmCameraPriorAccuracyZ" value="20.0"/>` next to `s237l` (not taken: the
+   file stays the owner's GUI export, and a second row for one slot would have to agree
+   with the first). An accuracy is never set tighter than the evidence supports (sec. 3.2).
+   Comments carry no double quote and no double hyphen: the cmd loop splits lines on `"`.
+3. **Keep every key starting with a letter, and no `app*` key**: since 2026-10-03 every
+   shipped align loop replays every entry (sec. 2.6); only the archived probes still filter to
+   `sfm`/`lis`.
 4. **Do not rename `RealityScan.FeatureDetector.RSa1`** — it is a current product string,
    not a legacy RealityCapture name (CONTRIBUTING.md naming rule).
 5. **Test-cell overrides**: `AlignZone.bat` honours `RS_ALIGN_PARAMS` so a variant profile
@@ -1001,8 +1106,9 @@ georeferencing document's subject. Two facts from there are load-bearing here:
 
 With `ifUsePosAcc=true` / `ifUseOriAcc=true` in `FlightLogParams.xml`, the log's accuracy
 columns become per-image values. The global `sfmCameraPriorAccuracy*` keys are the
-fallback for images that have none — and in this pipeline they were never applied anyway
-(§2.6). So **when the PD cells say "1/1/0.1" or "10/10/1", those are flight-log column
+fallback for images that have none - never applied by the filtered loop of those cells
+(sec. 2.6), applied by every align script since 2026-10-03 at values never tighter than any
+row the writers state nor than RealityScan's defaults (sec. 3.2). So **when the PD cells say "1/1/0.1" or "10/10/1", those are flight-log column
 values, not `-set` values.** [VERIFIED-by-inspection: `FlightLogParams.xml` +
 `ab_orientation_priors.py`; the accuracy-source semantics are OFFICIAL:
 appbasics/camerasettings_priors "If the Accuracy settings source is set to 'Global camera
@@ -1056,7 +1162,12 @@ flag of §6.1 — counts stand, attribution does not.
 **Owner decision in force: orientation priors ON at alignment, conservative 15° YPR
 accuracy**, with the scale oracle as the named mitigation. The concern (unpinned Euler
 order + camera mount makes tight orientation a live scale risk) was raised and overruled,
-and is recorded. [VERIFIED-as-decision: FINDINGS 2026-07-26]
+and is recorded. [VERIFIED-as-decision: FINDINGS 2026-07-26] Its text names the WCA P/C
+pitch and every yaw/roll; the legacy `camupper` / `cammid` / `camlower` pitch accuracies
+(10 / 10 / 5 deg) were not addressed; the owner raised them to 15 on 2026-10-06 (sec. 3.2;
+HANDOFF 2026-10-03 decision 9; FINDINGS 2026-10-06).
+The ON2026 VOYIS rig's 10 deg (`cameras.json` rigs, data only) is a later rig-specific
+owner-authorized A/B result, not changed.
 
 ### 6.5 Calibration priors: sidecar grouping demonstrably works
 
@@ -1433,6 +1544,7 @@ silently no-ops and the following `-renameSelectedComponent` fails `E_INVALIDARG
 `-setMinComponentSize`) [OFFICIAL + VERIFIED]. Component `.rsalign` files are ~0.7 GB per
 ~1.5 k cameras and are opaque `TBSM` binary — **there is no readable camera list**
 [VERIFIED: NA167_SESSION_NOTES §1]. Membership must come from the XMP census.
+**CORRECTED 2026-10-03:** the image list is readable from the file - UTF-16LE paths in a `TBRE` block whose offset is the u64 at 0x100 (`08-components-and-merge.md` sec. 3.1; VERIFIED on the 61 NA167 files, UNDOCUMENTED layout).
 
 The naming rule that makes membership recoverable:
 
@@ -1755,7 +1867,7 @@ distance-from-centroid, validated both directions (known-good 1.045 vs stem 1.02
 | flight-log orientation | **ON at 15° YPR** | dose-response (5° fragments, 15° gains); removing it destroyed two H2024 zones [VERIFIED-as-decision, attribution flagged] |
 | `sfmDistortionModel` | `Division` | best Z3 registration; both optics solved division; global and all-or-nothing [VERIFIED, with the PD-6 attribution caveat] |
 | `sfmDetectorSensitivity` | `Ultra` | weak underwater texture [VERIFIED-as-in-use; OPEN: no A/B] |
-| `sfmMaxFeaturesPerImage` / `PerMpx` / `sfmPreselectorFeatures` | 50000 / 14000 / 20000 | "more features ⇒ fewer components on low-texture seabed" [VERIFIED-as-decision] |
+| `sfmMaxFeaturesPerImage` / `PerMpx` / `sfmPreselectorFeatures` | 25000 (50000 until 2026-08-16, commit `173a516`) / 14000 / 20000 | "more features ⇒ fewer components on low-texture seabed" [VERIFIED-as-decision] |
 | `sfmImagesOverlap` | `Medium` | adopted on reasoning, not measurement — see the §3.6 contradiction |
 | `sfmForceComponentRematch` | `false` per zone, `true` on merge rungs | merge-stage tool [VERIFIED-as-decision] |
 | `sfmMergeGeoreferencedComponents` | `false` per zone, `true` on merge rungs | per-zone components must stay honest [VERIFIED-as-decision] |
@@ -1852,17 +1964,23 @@ rem  MUST precede -addFolder, or subfolders are silently skipped
 "%RS%" -delegateTo %INST% -importFlightLog "%LOG%" "%LOGPARAMS%"
 "%RS%" -waitCompleted %INST%
 
-rem  -align takes NO params.xml: push every alignment key first
+rem  -align takes NO params.xml: push every alignment key first.
+rem  Values as in Metadata\AlignmentParams.xml on 2026-10-03; production does not
+rem  hand-write them - AlignZone.bat replays all 35 entries of the file (sec. 2.6).
 "%RS%" -delegateTo %INST% -set "sfmEnableCameraPrior=true"
 "%RS%" -delegateTo %INST% -set "sfmCameraPriorWeight=10.0"
 "%RS%" -delegateTo %INST% -set "sfmCameraPriorWeightOrientation=10.0"
-"%RS%" -delegateTo %INST% -set "sfmCameraPriorAccuracyYaw=10.0"
-"%RS%" -delegateTo %INST% -set "sfmCameraPriorAccuracyPitch=10.0"
-"%RS%" -delegateTo %INST% -set "sfmCameraPriorAccuracyRoll=10.0"
+rem  camera prior X / Y / Z accuracy under the GUI exporter's ids (slots INFERRED, sec. 4.3)
+"%RS%" -delegateTo %INST% -set "s235l=10.0"
+"%RS%" -delegateTo %INST% -set "s236l=10.0"
+"%RS%" -delegateTo %INST% -set "s237l=20.0"
+"%RS%" -delegateTo %INST% -set "sfmCameraPriorAccuracyYaw=15.0"
+"%RS%" -delegateTo %INST% -set "sfmCameraPriorAccuracyPitch=30.0"
+"%RS%" -delegateTo %INST% -set "sfmCameraPriorAccuracyRoll=15.0"
 "%RS%" -delegateTo %INST% -set "sfmDistortionModel=Division"
 "%RS%" -delegateTo %INST% -set "sfmDetectorSensitivity=Ultra"
 "%RS%" -delegateTo %INST% -set "sfmImagesOverlap=Medium"
-"%RS%" -delegateTo %INST% -set "sfmMaxFeaturesPerImage=0xc350"
+"%RS%" -delegateTo %INST% -set "sfmMaxFeaturesPerImage=0x61a8"
 "%RS%" -delegateTo %INST% -set "sfmMaxFeaturesPerMpx=0x36b0"
 "%RS%" -delegateTo %INST% -set "sfmPreselectorFeatures=0x4e20"
 "%RS%" -delegateTo %INST% -set "sfmMaxFeatureReprojectionError=1.29999995"
@@ -1897,6 +2015,14 @@ adds a grace delay before each wait and a second between them, and then checks
 `RS_CLI/Errors/errors_<instance>.txt` for non-zero size — that whole pattern is the `:run`
 subroutine reproduced in every workflow `.bat`. This example inlines only the waits; it has
 no error check, so a failed `-align` here would fall through to the exports silently.
+
+The `-set` list above is a hand-written SUBSET of `AlignmentParams.xml` and it drifts: until
+2026-10-03 it sent yaw/pitch/roll 10 and `sfmMaxFeaturesPerImage=0xc350` while the file
+carried 15 / 30 / 15 (since 2026-10-03, sec. 3.2) and `0x61a8` (since 2026-08-16), and it
+never sent the camera-prior X/Y/Z accuracies, so an instance kept whatever it last held
+(sec. 2.6). A new workflow copies AlignZone.bat's all-keys loop over the file, not these
+lines [VERIFIED-by-inspection: `AlignmentParams.xml` 2026-10-03; FINDINGS 2026-10-03, align
+keys].
 
 ### 12.2 Align from an imagelist (shared-path components, mergeable by identity)
 

@@ -29,11 +29,24 @@ one line what you are about to do:
 
 Baseline before touching anything: `python -m pytest testing -q` with the
 interpreter that has every requirement (`CONTRIBUTING.local.md` names it per box) —
-737 passed, 1 skipped (offline: geoid grid), ~22 s. An interpreter without
-`textual` skips `testing/test_wildscan.py` whole at import (21 tests) and
-reports 716 passed, 2 skipped — that is the same green tree, not a broken one
-(observed 2026-09-04 with the Microsoft Store `python`). Any other result on a
-clean checkout: stop and report — anything built on a broken tree is suspect.
+3036 passed, 1 skipped (offline: geoid grid), ~180-340 s (measured
+2026-10-07 11:10, after las_clean (12) and OOM recovery (22) tests, the
+2026-10-07 diff review: blocked-screen test,
+.bat wording tests (18), ComputeModel.bat archived
+(-12), the UX pass added test_operator_wording.py (29), 9 wildscan tests and
+the texture-layer preset checks; FINDINGS 2026-10-06 [HARNESS]/[UX]; earlier
+2026-10-04 09:49 baseline 2955, after the owner's "yes" archived the remaining one-off
+scripts and campaign drivers, 3002 -> 2945 collected, and the same-day
+review put `ComputeModel.bat` back in Scripts - the question had kept it -
+with its 7 gate cases, its normal-detail case pair, a loop-emulation case
+and 2 new checks, less its absence test, 2945 -> 2956 collected; FINDINGS
+2026-10-04 [HARNESS], both entries). An
+interpreter without `textual` skips `testing/test_wildscan.py` whole at import
+(33 tests) and reports 2922 passed, 2 skipped — that is the same green tree,
+not a broken one (first observed 2026-09-04 with the Microsoft Store `python`;
+`textual` is the only optional package whose absence moves the count). Any
+other result on a clean checkout: stop and report — anything built on a
+broken tree is suspect.
 
 ## Ending a session
 
@@ -105,7 +118,28 @@ the shared `:run` subroutine; **`wildscan/session.py`** is a PURE PLANNER
 - `python -m modules.run_charter --init|--validate <charter>` — the run contract
   as DATA, plus the `--check`/`--path` and `--instance` guards the hooks call.
 - `python -m wildscan.plan --charter <charter> --validate` — the run plan,
-  headless, proven against `main.py`'s own parser before anyone runs it.
+  headless, proven against `main.py`'s own parser before anyone runs it; a
+  preflight BLOCK in the enabled stages also fails `--validate`.
+- `python -m modules.rs_preflight --check [--json]` - what RealityScan will
+  actually read (install, first launch, install-xml formats, params files
+  against the owner's GUI universes, app pins, reconstruction params), as a
+  report; never writes. `--fix` repairs, `--gate` is what every launcher runs.
+  Exit 0 ok / 2 blocked / 3 RealityScan absent / 4 usage. `RS_PREFLIGHT=off`
+  is the owner's only bypass - an agent never sets it.
+- `python -m modules.export_oracle <dir> --preset <xml> --crs <epsg>
+  [--flight-log <txt>] [--json]` - proves an export is what its preset asked
+  for and sits where its CRS says (frame, rotation, scale, parts, layers,
+  type 2 offset, other-hemisphere diagnosis). Exit 0 / 2 blocked / 4 usage.
+- `python -m modules.hemisphere_relabel DIR --from epsg:32753 --to
+  epsg:32653 --reason TEXT --flight-log TXT [--dry-run] [--json]` /
+  `DIR --undo` - the ONLY sanctioned edit of an export's georeferencing
+  labels (owner remedy (A) for NA167, FINDINGS 2026-10-03), never by hand,
+  never unasked; the flight log is required (only the nav catches a wrong
+  zone); recorded in `DIR/hemisphere_relabel.json` for a byte-identical
+  undo, which also clears the tool's leftover temp files. Exit 0 done or
+  already / 2 refused / 4 usage / 1 a rollback that did not finish (run
+  `--undo`). The export driver's `--relabel-to EPSG --flight-log TXT
+  --relabel-reason TEXT` runs it on every format folder.
 - `.agent/skills/` — `rs-lookup` (routes RealityScan questions into
   `docs/rs-reference/`), `drive-run`, `merge-zones`, `publish-cesium`,
   `finish-model`, `charter` (intake, sign-off), `status`, `handoff`.

@@ -6,7 +6,8 @@ naming, mesh cleaning/filtering/classification, colorization versus texturing,
 unwrapping, texture reprojection, every export command and the parameter-XML
 profile each one consumes, parts-based export, the measured resource envelope
 at production scale, the third-party publishing targets (Nira, Cesium ion,
-Sketchfab), and the report/inspection outputs a headless pipeline needs in
+Sketchfab, and the Unreal Engine import of the FBX deliverable), what each export
+coordinate type actually writes, and the report/inspection outputs a headless pipeline needs in
 order to have a machine-readable record of what it built. It does **not**
 cover: image input, calibration or XMP sidecars; alignment settings and the
 `sfm*` key space; components, `-mergeComponents` and component export
@@ -453,6 +454,17 @@ production consequences, both paid for:
    ("Models kept … `<comp>_HighPoly_Raw`") **still state the unconditional
    version and are still wrong as shipped** [VERIFIED-by-inspection:
    `GenerateModel.bat` lines 26–30, `HANDOFF.md` line 38, 2026-08-04].
+
+   **[SUPERSEDED on the export side] Check the project, not `-selectModel`.** On NA165
+   H2060 the master project's own XML listed `<comp>_HighPoly_Raw` for all 20
+   components while `ExportDeliverables.bat`'s `-selectModel` failed on it: that
+   command resolves a name only inside the **active component**, and fails with the same
+   `process 21856 ... 2147942487` a truly missing name gives. With
+   `-selectComponent "<comp>"` first it succeeds [VERIFIED: FINDINGS 2026-09-02
+   "RESOLVED: the dense-PLY missing model was a missing -selectComponent"]. The H2024
+   `err:5601` probe above was not recorded as run with the component selected, so it does
+   not establish absence; NA167 H2075's projects hold `_HighPoly_Raw` for all 61
+   components [HANDOFF / plan 2026-10-02].
 2. **Fixed model names across a per-component loop against one shared project
    created duplicate names**, and name-resolved steps (`-reprojectTexture`,
    delete-by-name) then crossed components with a clean exit status — one
@@ -580,6 +592,36 @@ and there is **no CLI substitute for the reporting half**, which is why hole
 and non-manifold counts never enter the build record (§18.6). `closeholes`
 adds: use Check Topology to find out how many holes a model has.
 
+Since 2026-10-03 the reporting half is answered from the EXPORTED file, not
+from the project: `python -m modules.mesh_topology <file|dir>` reads every
+face of an OBJ or PLY and counts boundary edges and loops, non-manifold edges
+and vertices, orientation, duplicate and degenerate faces and components
+(definitions in its module docstring; a by-parts set is judged welded), and
+`export_oracle --topology` (off by default) BLOCKs a non-manifold export. It
+is not RealityScan's Check Topology and was never compared with it. On the
+NA167 `_Smoothed_Textured` exports of 2026-10-01 it and an independent census
+agree: every component manifold, none with a non-manifold edge or vertex;
+39 with one small hole (10-112 edges) left by the smooth pass's
+`-selectLargeTrianglesRel 400` removal, 8 with one open outer rim
+(12,575-40,893 edges), 14 closed [VERIFIED: FINDINGS 2026-10-03, topology].
+A BY-PARTS export cannot settle it: RealityScan writes distinct vertices at
+one printed position (048's one-file OBJ holds 81 such pairs), so where two
+parts share a coordinate that no seam joins, a face lying on the other part
+and two separate vertices look the same, and the set is NOT JUDGED (CLI exit
+4; oracle BLOCK `topology-unchecked`). RealityScan's own 11-part OBJ of 048
+is NOT JUDGED (2 such coordinates) while its one-file OBJ is manifold and
+watertight - judge a deliverable from a ONE-file OBJ export
+[VERIFIED: FINDINGS 2026-10-03, review of the owner-decision changes].
+
+Whether `-closeHoles` and `-cleanModel` edit the selected model or create a
+new one is not settled by the Help. The NA167 sweep logs settle it
+indirectly: every 4-pass component of `model_sweep.log` left exactly 6
+unnamed models and every 7-pass one 9 - one per remove + clean and per
+close + clean pair, which fits both commands of a pair creating a model
+(had either edited in place, the pair would leave none) [INFERRED from those
+counts: FINDINGS 2026-10-03; `_run/unwrap16k.py`
+re-proves it on every component before it renames anything].
+
 Their process ids nevertheless exist (`23 CHECK_MODEL_INTEGRITY`,
 `28 CHECK_MODEL_TOPOLOGY`) and `mvsPptInspectTopology` exists as a binary
 setting string, so a settings-level hook may exist even though no command does
@@ -616,7 +658,7 @@ Repo presets, all derived from a single 50 % GUI export:
 | File | Type | Target | Used by |
 |---|---|---|---|
 | `SimplifyNoise_Params.xml` | relative | `70` % | `GenerateModel.bat` step `[6/8]` |
-| `SimplifySmooth_80per_Params.xml` | relative | `80` % | `GenerateModel.bat` step `[7/8]`, four times |
+| `SimplifySmooth_80per_Params.xml` | relative | `80` % | `GenerateModel.bat` step `[7/8]`, seven times (`:simplify_pass` 1-7; four before the 7-pass recipe) |
 | `Simplify50Per_Params.xml` | relative | `50` % | template |
 | `SimplifyAutomationParams.xml` | relative | `70` % | unused |
 | `Simplify500k_Params.xml` | absolute | `500000` | unused |
@@ -632,7 +674,26 @@ Four 80 % passes compound to `0.8⁴ ≈ 40.96 %` of the post-`SimplifyNoise`
 count, i.e. ≈ `0.70 × 0.4096 ≈ 28.7 %` of the raw high-poly triangle count
 [INFERRED arithmetic from the pinned presets; the absolute triangle counts of
 delivered models were never recorded — a `Selected Model Report` (§18) would
-capture them].
+capture them]. The working-tree recipe runs seven passes: `0.8^7 = 0.21`, so
+about `0.70 x 0.21 = 14.7 %` of the raw high-poly count by the same
+arithmetic.
+
+**Density equalization and the other simplify settings: keep them** (the
+owner's question of 2026-10-03, "check if we should be [using] density
+equalization and other settings when simplifying"). `simplEqualizeDensity`
+is `true` in all six repo simplify presets and in the owner's own GUI export
+(`_gui_reference/simplify_Relative.xml`) [VERIFIED-by-inspection,
+2026-10-03]; the Help names its benefit (no density seams between the parts
+of a multi-part model) and time as its only cost [OFFICIAL: tools/simplify],
+and every NA167 model is multi-part. The research of 2026-10-03
+(`<NA167>/_run/simplify_research_2026-10-03.md`, read-only) recommends no
+change to any simplify value, finds that on 048 the centimetre-scale error
+sits in hole-fill-size triangles rather than in anything a simplify setting
+controls, and designs a one-session, no-save A/B on 048 (equalization off,
+border style 0, one absolute pass) with its decision rules fixed in advance.
+Whether equalization itself, rather than the simplifier, evened the 048
+parts' density is [INFERRED] until that A/B runs [FINDINGS 2026-10-03,
+simplify settings].
 
 ### 6.4 `-smooth`
 
@@ -894,21 +955,69 @@ of the optimal texel size**, texel size [OFFICIAL: tools/texturing_part2].
 
 ### 9.2 Production presets and the texture budget
 
-**Texture budget in force: max 4 textures at 16384×16384 in BOTH texture
-passes** [VERIFIED-as-config: HANDOFF 2026-07-29; `GenerateModel.bat`].
+**Texture budget in force since 2026-10-02: the high-poly SOURCE textured
+`AdaptiveTexelSize` at 8192, the DELIVERABLE unwrap `AdaptiveTexelSize` at 16384 ("16K per
+Nira"), with a 4 x 8192 `MaxTexturesCount` fallback for a mesh the adaptive unwrap
+rejects** (`0x83000003`, NA167 077 and NA165 c5) [VERIFIED-as-config: `GenerateModel.bat`
+`HighModelTexture` / `UnwrapSimplified` / `UnwrapFallback`; owner decisions 2026-09-14,
+2026-09-21, 2026-10-02 recorded there]. The source stays at 8K until a one-component A/B
+shows 16K does not worsen the texturing stalls (`_gui_reference/manifest.xml`).
+
+**The budget before it** [VERIFIED-as-config: the `GenerateModel.bat` comments "owner
+2026-07-29" and "owner 2026-07-31"; the preset names in its committed history]: until
+2026-07-29, 2 x 16K for the high poly (`Texturing_HighPolyTexture.xml`) and 1 x 16K for the
+simplified unwrap (`Unwrapping_Simplified.xml`); from 2026-07-29, max 4 x 16384 in both
+passes (the two `4_16k` / `4x16k` files) - for two days only; from 2026-07-31, the owner's
+8K cap, max 4 x 8192 in both passes (`Texturing_MaxTextureCount4_8k.xml`,
+`Unwrapping_Simplified_4x8k.xml`). The 4 x 8K pair is what the committed `GenerateModel.bat`
+(HEAD) still runs; the AdaptiveTexelSize recipe above replaces it in the working tree.
+
+**The fallback could not succeed as first written; fixed 2026-10-03** (owner decision
+"implement generate-model fix") [VERIFIED-as-fix, under a stub RealityScan: `testing/test_generate_model_fallback.py`;
+FINDINGS 2026-10-02 [PREFLIGHT] "GenerateModel.bat's unwrap fallback cannot succeed" and
+its 2026-10-03 resolution]. `:run` fails whenever `errors_<instance>.txt` is non-empty after
+its command and `ErrorWriter.bat` only ever APPENDS to that file, so in the original
+`|| ( ... call :run -unwrap "%UnwrapFallback%" ... )` block the rejection that triggered the
+fallback also failed the fallback's own `:run`, and the component went to `:fail` unsaved
+(`12-...` `F-96`; reproduced under cmd with the real `ErrorWriter.bat` and a stub
+RealityScan). `[8/8]` is now `call :run -unwrap "%UnwrapSimplified%" || call :unwrapFallback
+|| goto :fail`. `:unwrapFallback` (labels only, no `( )` block) falls back ONLY when the
+errors file exists, is not empty and EVERY line carries `result code 2197815299 `
+(`0x83000003`) or `result code 2197815298 ` (`0x83000002`, on the strength of
+`model_sweep.py`'s `ADAPTIVE_REJECT`); it then MOVES the file to
+`expected_unwrap_<instance>.txt` (never deletes it - hard rule 4), proves the move, prints
+the evidence into the run log and runs the 4 x 8K unwrap through `:run`, so a fallback that
+also fails still ends in `:fail`. Any other content stays in the errors file for `:fail`
+and the operator. Still unproven on RealityScan itself: that after a real `0x83000003` the
+same session runs the fallback unwrap and the reprojection (one rejected mesh, NA167 077,
+through `[8/8]`; `12-...` O-32).
+
+**None of these three profiles has been through RealityScan with its header comment**
+[OPEN] [FINDINGS 2026-10-02 [PREFLIGHT] "A `--` inside an XML comment ..."]:
+`Texturing_AdaptiveTexel_8k.xml`, `Unwrapping_Simplified_AdaptiveTexel_16k.xml` and
+`Unwrapping_Simplified_4x8k.xml` each open with a comment, no export, unwrap or texture
+preset carrying a comment has yet been run, and these three have no oracle (an export has
+`export_oracle`). The first `GenerateModel.bat` run must confirm 16K pages and the
+AdaptiveTexelSize style in the model report; if they are wrong, remove the comments.
 
 | File | Style | Count | Max res | Gutter | LargeTriRemovalThr | Extra | Used by |
 |---|---|---|---|---|---|---|---|
-| `Texturing_MaxTextureCount4_16k.xml` | `MaxTexturesCount` | 4 | 16384 | 2 | 1000 | `unwrapFillTextures=0x1` | **`-calculateTexture` in `GenerateModel.bat` `[6/8]`** |
-| `Unwrapping_Simplified_4x16k.xml` | `MaxTexturesCount` | 4 | 16384 | 2 | 10 | `unwrapMinTexResolution=512`, `unwrapMethod=Geometric`, `unwrapFillTextures=0x0` | **`-unwrap` in `GenerateModel.bat` `[8/8]`** |
-| `Texturing_HighPolyTexture.xml` | `MaxTexturesCount` | 2 | 16384 | 2 | 1000 | — | superseded (was `[6/8]`) |
+| `Texturing_AdaptiveTexel_8k.xml` | `AdaptiveTexelSize` | - | 8192 | 2 | 238 | the first profiles here with `txt*` keys (`txtStyle=VisibilityBased`, `txtMethod=MultiBand`, `txtFillInUncoloredParts=false`), `chartDefragment=true` | **`-calculateTexture` in `GenerateModel.bat` `[6/8]`** |
+| `Texturing_AdaptiveTexel_8k_downscale4.xml` | `AdaptiveTexelSize` | - | 8192 | 2 | 238 | the same with `txtImageDownscaleColor/Texture=4` | NA167 079, 089, 106, 108 |
+| `Unwrapping_Simplified_AdaptiveTexel_16k.xml` | `AdaptiveTexelSize` | - | 16384 | 2 | 400 | the 8k file with one value changed; `chartDefragment=true` | **`-unwrap` in `GenerateModel.bat` `[8/8]`** |
+| `Unwrapping_Simplified_4x8k.xml` | `MaxTexturesCount` | 4 | 8192 | 2 | 400 (was 10) | `chartDefragment=true` | `[8/8]` fallback (`:unwrapFallback`, reachable since 2026-10-03, above); `ModelToFinal.bat`; was `[8/8]` itself from 2026-07-31 (HEAD) |
+| `Unwrapping_Simplified_AdaptiveTexel_8k.xml` | `AdaptiveTexelSize` | - | 8192 | 2 | 400 | | reference only since 2026-10-02 |
+| `Texturing_MaxTextureCount4_16k.xml` | `MaxTexturesCount` | 4 | 16384 | 2 | 1000 | `unwrapFillTextures=0x1` | **deleted 2026-10-02** (was `[6/8]` 2026-07-29 to 2026-07-31) |
+| `Unwrapping_Simplified_4x16k.xml` | `MaxTexturesCount` | 4 | 16384 | 2 | 10 | `unwrapMinTexResolution=512`, `unwrapMethod=Geometric`, `unwrapFillTextures=0x0` | **deleted 2026-10-02** (was `[8/8]` 2026-07-29 to 2026-07-31) |
+| `Texturing_HighPolyTexture.xml` | `MaxTexturesCount` | 2 | 16384 | 2 | 1000 | — | superseded (was `[6/8]` until 2026-07-29); `ModelToFinal.bat` preset `highpoly` |
 | `Texturing_SimplifiedTexture.xml` | `MaxTexturesCount` | 2 | 16384 | 2 | 1000 | — | unused |
-| `Unwrapping_Simplified.xml` | `MaxTexturesCount` | 1 | 16384 | 2 | 10 | `Geometric`, min 512 | superseded (was `[8/8]`) |
-| `Texturing_MaxTextureCount1_8k.xml` / `1_16k` / `4_8k` | `MaxTexturesCount` | 1 / 1 / 4 | 8192 / 16384 / 8192 | 2 | 1000 | — | alternatives |
-| `Texturing_FixedTexelSize100perQuality.xml` | `FixedTexelSize` | — | 8192 | 10 | 400 | `unwrapFixedTexelSizeType=0` (optimal) | alternatives |
-| `Texturing_FixedTexelSize50perQuality.xml` | `FixedTexelSize` | — | 8192 | 10 | 400 | `unwrapFixedTexelSizeType=1` (2× optimal) | alternatives |
+| `Unwrapping_Simplified.xml` | `MaxTexturesCount` | 1 | 16384 | 2 | 10 | `Geometric`, min 512 | superseded (was `[8/8]` until 2026-07-29); `ModelToFinal.bat` unwrap for every preset but `4x8k` |
+| `Texturing_MaxTextureCount1_8k.xml` / `1_16k` / `4_8k` | `MaxTexturesCount` | 1 / 1 / 4 | 8192 / 16384 / 8192 | 2 | 1000 | — | `ModelToFinal.bat` presets `8k` / `16k` / `4x8k`; `4_8k` was `[6/8]` from 2026-07-31 (HEAD) |
+| `Texturing_FixedTexelSize100perQuality.xml` | `FixedTexelSize` | — | 8192 | 10 | 400 | `unwrapFixedTexelSizeType=0` (optimal) | `ModelToFinal.bat` preset `fixed100` |
+| `Texturing_FixedTexelSize50perQuality.xml` | `FixedTexelSize` | — | 8192 | 10 | 400 | `unwrapFixedTexelSizeType=1` (2× optimal) | `ModelToFinal.bat` preset `fixed50` |
 
-[VERIFIED-by-inspection: `RS_CLI/Metadata/*.xml`, 2026-08-04]
+[VERIFIED-by-inspection: `RS_CLI/Metadata/*.xml`, 2026-08-04; the rows and "Used by" of
+2026-10-02 from the files, `GenerateModel.bat` and `ModelToFinal.bat` (`TexParams`)]
 
 **Terminology trap.** `GenerateModel.bat`'s comment calls
 `unwrapStyle=MaxTexturesCount` "the adaptive mode". Epic's `AdaptiveTexelSize`
@@ -939,6 +1048,14 @@ in §8.2) but were not pinned, so a future build changing a default would change
 the deliverable silently. [OPEN] — the cheap fix is to `-set` the ten keys
 before `-calculateTexture` and record them in the environment snapshot; no
 extra runtime.
+*(Closed for the production source texture since the AdaptiveTexelSize recipe:
+`Texturing_AdaptiveTexel_8k.xml` and its `_downscale4` variant are the owner's GUI export of
+the whole texture dialog, 23 keys including `txtStyle`, `txtMethod`, `colStyle`,
+`txtImageDownscaleTexture`, `txtRecolorAfterTexturing`, `MvsDoCorrectColors` and both
+image-layer selectors (sec. 9.2; `09-...` sec. 4.4).
+Still open for every other texturing profile, the `MaxTexturesCount` and `FixedTexelSize`
+files `ModelToFinal.bat` picks among them [VERIFIED-by-inspection: `RS_CLI/Metadata`,
+2026-10-02].)*
 
 ---
 
@@ -989,26 +1106,28 @@ Owner-specified, 2026-07-23; the literal step order and model names as shipped
 ```
 -load <scene.rsproj>
 -selectComponent <name>              (or -selectMaximalComponent when name is "")
-[1/8] -calculateHighModel            -> rename <tag>_HighPoly_Raw
+[1/8] (-set each entry of Metadata\ReconstructionParams.xml, once that file exists)
+      -calculateHighModel            -> rename <tag>_HighPoly_Raw
 [2/8] -selectMarginalTriangles + -removeSelectedTriangles   -> rename <tag>_Cleanup1
 [3/8] -selectLargeTrianglesRel 30 + -removeSelectedTriangles -> rename <tag>_Cleanup2
 [4/8] -selectLargestModelComponent + -invertTrianglesSelection
       + -removeSelectedTriangles                             -> rename <tag>_Cleanup3
 [5/8] -closeHoles ; -cleanModel                              -> rename <tag>_Manifold
 [6/8] -simplify SimplifyNoise_Params.xml                     -> rename <tag>_HighPoly
-      -calculateTexture Texturing_MaxTextureCount4_16k.xml   -> rename <tag>_HighPoly_Textured
+      -calculateTexture Texturing_AdaptiveTexel_8k.xml       -> rename <tag>_HighPoly_Textured
       (if RS_PROJECTS_DIR+RS_PROJECT_LABEL: -save <dated copy>  <-- all intermediates live)
-[7/8] 4 x ( -simplify SimplifySmooth_80per_Params.xml -> <tag>_SimplifyPassNRaw
+[7/8] 7 x ( -simplify SimplifySmooth_80per_Params.xml -> <tag>_SimplifyPassNRaw
+            -selectLargestModelComponent + -invertTrianglesSelection + remove
             -cleanModel                                -> <tag>_SimplifyPassN )
-      last pass renames to <tag>_Simplified
-[8/8] -unwrap Unwrapping_Simplified_4x16k.xml
+      -closeHoles 10000 ; -cleanModel                -> rename <tag>_Simplified
+[8/8] -unwrap Unwrapping_Simplified_AdaptiveTexel_16k.xml
+      (rejected -> -unwrap Unwrapping_Simplified_4x8k.xml; as written
+       the sticky errors file fails it too -> :fail, sec. 9.2)
       -reprojectTexture <tag>_HighPoly_Textured <tag>_Simplified ReprojectionParams.xml
       -selectModel <tag>_Simplified -> rename <tag>_Simplified_Textured
 delete intermediates: Cleanup1, Cleanup2, Cleanup3, Manifold, HighPoly,
-                      SimplifyPass1Raw, SimplifyPass1, SimplifyPass2Raw,
-                      SimplifyPass2, SimplifyPass3Raw, SimplifyPass3,
-                      SimplifyPass4Raw          (SimplifyPass4 never exists -
-                                                 that pass renamed to _Simplified)
+                      SimplifyPass1Raw, SimplifyPass1 ... SimplifyPass7Raw,
+                      SimplifyPass7
 delete residuals: "Model 1".."Model 9"
 -save <scene.rsproj>
       (if RS_PROJECTS_DIR+RS_PROJECT_LABEL: -save <dated copy> again)
@@ -1023,6 +1142,9 @@ Facts an agent must carry:
 - **Three models were intended to persist; only two do.**
   `_HighPoly_Textured` and `_Simplified_Textured` survive; `_HighPoly_Raw` does
   not (§5.4), plus one default-named residual [VERIFIED: FINDINGS 2026-07-29].
+  **[SUPERSEDED]**: FINDINGS 2026-09-02 found `_HighPoly_Raw` in the project XML for
+  every NA165 component; the "absence" was `-selectModel` run without the component
+  selected (sec. 5.4). `ExportDeliverables.bat` exports its point clouds from it.
 - **Steps `[2/8]` and `[3/8]` are tolerant.** `:try_filter` whitelists result
   codes `2147942487` and `2181038335`, files the evidence as
   `expected_select_<instance>.txt`, sets `step_skipped` and continues — a clean
@@ -1271,24 +1393,50 @@ probe in `02-command-reference.md` §12.2. [UNDOCUMENTED / OPEN]
 | Nira | "Save mesh by parts: **Yes**" is Nira's documented recommendation for RealityScan photogrammetry exports | [VERIFIED-as-guidance: help.nira.app article 5591333681307, recorded in `publish_nira.py` and HANDOFF 2026-07-29] |
 | Very large models generally | A singleton mesh must fit one contiguous structure in the consumer; parts also let a viewer stream. Epic recommends "Create a singleton" in Simplify **only for models smaller than a few million triangles** | [OFFICIAL: tools/simplify] |
 
-**Verified output layout of the production by-parts exports** (133-camera
-component, ~35–38 s each) [VERIFIED: FINDINGS 2026-07-29]:
+**Output layout of a by-parts export: one file, one MTL and ONE `.rsInfo` PER PART**
+[VERIFIED: FINDINGS 2026-10-02 export-frame probe, cases `d_obj_parts_t2`,
+`d_fbx_parts_t2`, `a_obj_gui_verbatim`]:
 
 ```
 exports\<component>\obj\
-    <component>.obj              4 parts
-    <component>.mtl              per-part MTL
-    <component>_u1_v1_*.png      textures, u1_v1 tiling
-    <component>.obj.rsInfo
+    <component>_0000000.obj ... <component>_NNNNNNN.obj      one file per part
+    <component>_NNNNNNN.mtl                                  one MTL per part
+    <component>_NNNNNNN.obj.rsInfo                           one sidecar PER PART
+    <component>_diffuse.1001.jpg ...                         pages named for the SET
+                                                             (seen at tile type 2)
 exports\<component>\fbx\
-    <component>.fbx              4 parts
-    <component>_*.png            textures
+    <component>_NNNNNNN.fbx  +  <component>_NNNNNNN.fbx.rsInfo   per part
 ```
+
+The page naming is observed once: `a_obj_gui_verbatim` (the owner's GUI export, textured,
+**tile type 2**) wrote five parts beside `<component>_diffuse.1001.jpg` ...
+`_unwrap.1007.jpg`, named for the set, not for a part. `d_obj_parts_t2` and `d_fbx_parts_t2`
+exported the untextured `_HighPoly_Raw` and wrote no pages at all. **No by-parts export at
+tile type 0** - the deliverable profiles' setting - has been made, so its pages being
+`<component>_u1_v1_*`, as a whole export at tile type 0 writes them (sec. 13.5), is
+[INFERRED] [VERIFIED for the rest: probe case listings, `probe_cases.txt`].
+
+The part number is seven digits from `0000000`. Every part's sidecar carries the same
+type 2 offset (sec. 13.5), and each part's OBJ header comment `# N vertices, M faces`
+declares exactly that part's own counts (11 of 11 parts). **No set-level
+`<component>.obj.rsInfo` was written in any by-parts case**, so a consumer must read a
+part's own sidecar; `modules/export_oracle.py::find_sidecar` accepts nothing else and
+gives a set-level sidecar beside parts `model-missing` BLOCK [VERIFIED: probe cases
+above; `export_oracle.PART_RE`].
+
+**[SUPERSEDED]** The layout recorded on 2026-07-29 for the 133-camera H2024 component
+showed one `<component>.obj` "4 parts" with one `<component>.obj.rsInfo` and
+`_u1_v1_*.png` textures [FINDINGS 2026-07-29]. It names no part files and that export is
+not on this machine to re-read; every by-parts export that is (NA167, 2026-10-02) writes
+the per-part form above. Retained, not deleted, so it is not rediscovered as fact.
 
 ### 13.5 Params key families (`Mvs*`)
 
-Structural rules observed across all **eleven** repo export presets
-[VERIFIED-by-inspection: `RS_CLI/Metadata/ModelExportParams*.xml`, 2026-08-04]:
+Structural rules observed across all **eleven** repo export presets of 2026-08-04, and
+re-checked on all **seventeen** of 2026-10-02 (`ModelExportFormatVersion` `0` or `13`, every
+`...Allowed` key `-1` or `0`, `MvsMeshExportNumberFormat` present exactly where
+`...NumberFormatAllowed` is `-1` - the five OBJ presets now)
+[VERIFIED-by-inspection: `RS_CLI/Metadata/ModelExportParams*.xml`, 2026-08-04, 2026-10-02]:
 
 - Per-texture-layer keys carry a **layer suffix**:
   `MvsMeshExportTexturing_Color8_0`, `MvsMeshExportTexImgFormat_Color8_0`,
@@ -1301,7 +1449,8 @@ Structural rules observed across all **eleven** repo export presets
   `0` = not allowed. They gate what the target format supports, and they gate
   **presence**: `MvsMeshExportNumberFormat` appears only in the two presets
   whose `MvsMeshExportNumberFormatAllowed` is `-1` (both OBJ), and is absent
-  from every preset where it is `0` [VERIFIED-by-inspection, 2026-08-04].
+  from every preset where it is `0` [VERIFIED-by-inspection, 2026-08-04]; five
+  OBJ presets since 2026-10-02, the rule unchanged.
 - Booleans appear as `true`/`false`, `0`/`1` and `0x1` **interchangeably in the
   same key across files** (e.g. `MvsExportIsGeoreferenced` = `1.0` in one file,
   `0x1` in another). Do not write a strict parser.
@@ -1309,7 +1458,7 @@ Structural rules observed across all **eleven** repo export presets
 | Key | Values seen | Meaning |
 |---|---|---|
 | `ModelExportFormatVersion` | `0` (`…OBJ_NiraParts`, `…Obj`, `…GLB`), `13` (all FBX presets, `…PLY_DensePoints`, `ModelExportParams.xml`) | [OPEN] two readings: the "Format version" selector — which the Help says is *enabled for various formats but relevant only for `.fbx`*, and whose FBX values are the seven `FBX2011xx`…`FBX202000` labels — or the schema version of the params file. `13` on a PLY preset is consistent with either (an irrelevant-but-serialized control); `0` on two OBJ presets and `13` on a third generic one argues against a pure schema version. Cheapest probe: export an FBX from the GUI at `FBX201100` and again at `FBX202000` and diff the two params files. |
-| `MvsExportcoordinatesystemtype` | `0`, `3` | Export CRS mode. The dialog offers **Grid plane / Project Output / Shifted project output / Same as XMP**, so [INFERRED] `0` = Grid plane and `3` = Same as XMP. Cheapest probe: set each of the four in the GUI, export params, read the value. |
+| `MvsExportcoordinatesystemtype` | `0`, `1`, `2`, `3` | Export CRS mode; **settled** - what each value WRITES is in the table below this one. `0` Grid plane, `1` Project output, `2` Shifted project output, `3` the legacy "Same as XMP" the 2.2 dialog no longer offers [VERIFIED: FINDINGS 2026-10-02 export-frame probe; ordinals = string order of the dialog in 2.2 `ui.xml`, `modules/rs_preflight.py::EXPORT_TYPES`]. Replaces the 2026-08-04 [INFERRED] reading, which had `0` and `3` right. |
 | `MvsExportIsGeoreferenced` | `0x1`, `1.0` | Export in world coordinates. |
 | `MvsExportIsModelCoordinates` | `0` | Export in model-local coordinates. |
 | `MvsExportScaleX/Y/Z` | `1.0`, `10.0`, `100.0` | Export scale. `100` = metres → centimetres (the "Maya + Arnold, Unreal" preset); GLB preset uses `10`. |
@@ -1323,7 +1472,7 @@ Structural rules observed across all **eleven** repo export presets
 | `MvsMeshExportColors` | `false`, `true` | Write vertex colors. **`true` only in `ModelExportParamsPLY_DensePoints.xml`.** |
 | `MvsMeshExportTexturing` | `-1`, `0`, `true` | Write textures (`0` in the PLY preset). |
 | `MvsMeshExportTexOneFile` | `0` | "Export to a single texture file". `0` = No, which is what makes the Tile type options apply. |
-| `MvsMeshExportTileType` | `0`, `1`, `2` | Tile type when `TexOneFile=0`. Repo filenames + the verified `u1_v1` output make the mapping **`0` = `_u1_v1`, `1` = `(u,v)`, `2` = `UDIM`** [VERIFIED-by-inspection + FINDINGS 2026-07-29 file naming]. Note this **corrects** a reading of `0` as "single texture" — the single-file switch is `MvsMeshExportTexOneFile`, a different key. |
+| `MvsMeshExportTileType` | `0`, `1`, `2` | Tile type when `TexOneFile=0`. Repo filenames + the verified `u1_v1` output make the mapping **`0` = `_u1_v1`, `1` = `(u,v)`, `2` = `UDIM`** [VERIFIED-by-inspection + FINDINGS 2026-07-29 file naming]. The two ends are now observed on disk with their echo: `2` echoes `tileType="2"` and names the pages `<stem>_diffuse.1001.jpg`, `0` echoes `0` and writes `<stem>_u1_v1_diffuse.*` [VERIFIED: FINDINGS 2026-10-02 probe, `a_obj_t2_r0` vs `a_fbx_t2_r0`]. Note this **corrects** a reading of `0` as "single texture" - the single-file switch is `MvsMeshExportTexOneFile`, a different key. |
 | `MvsMeshExportTexImgFormat[_<layer>]` | `jpg`, `png`, `jpeg` | Texture image format. |
 | `MvsMeshExportTexPixFormat[_<layer>]` | `24bppBGR`, `32bppBGRA` | Texture pixel format (the dialog also offers 64-bit RGBA). |
 | `MvsMeshExportTexAlpha` | `false`, `0` | Export texture alpha mask. |
@@ -1332,8 +1481,104 @@ Structural rules observed across all **eleven** repo export presets
 | `MvsMeshExportEmbeddTxrs` *(sic)* | `true` (GLB), `false` | Embed textures into the model file. |
 | `MvsMeshExportCameras` / `MvsMeshExportCamerasAsModelPart` | `0` / `false` | Export camera positions/orientations/focals; or convert cameras to mesh. |
 | `MvsMeshExportInfoFile` | `true` | Write the `.rsInfo` sidecar (§13.3). **`true` in every repo preset.** |
-| `MvsMeshExportNumberFormat` | `5` (`ModelExportParamsObj.xml`), `6` (Nira OBJ) | [CONTRADICTED] The Help describes the control as a **three-option enum**: "Number format … The options are: Decimal, Scientific, and General. Decimal and Scientific both contain maximum 17 digits and trim zeros … General uses Decimal or Scientific depending on which is shorter" [OFFICIAL: tools/export]. The only values ever observed in an exported preset are `5` and `6`, which cannot be ordinals over a three-item list [VERIFIED-by-inspection of the two OBJ presets, 2026-08-04]. Nira's stated requirement is "decimal-6", so [INFERRED] the serialized value is a decimal-precision count and the dialog exposes precision separately from the three-way style. [OPEN] — settled by toggling the GUI control and diffing. |
+| `MvsMeshExportNumberFormat` | `2` (the owner's GUI export of the OBJ dialog; `...OBJ_NiraParts`, `...Obj_MetricShifted`, `...Local_OBJ_Parts` since 2026-10-02), `5` (`ModelExportParamsObj.xml`, `...Obj_Metric.xml`); `6` (Nira OBJ until 2026-10-02) | [CONTRADICTED] The Help describes the control as a **three-option enum**: "Number format ... The options are: Decimal, Scientific, and General. Decimal and Scientific both contain maximum 17 digits and trim zeros ... General uses Decimal or Scientific depending on which is shorter" [OFFICIAL: tools/export]. **What the values WRITE is now measured**, each echoed as `numberAsciiFormatting` exactly as asked: **`2` and `3` write 6 decimals** (`v 383675.571668 -9372946.234708 -1245.089686`), **`5` writes full double precision** (up to 17 significant digits; at type 2 most often 16 decimals), **`6` writes exponent notation** (`v 3.836755716675782e+05 ...`) [VERIFIED: FINDINGS 2026-10-02 probe, cases `c_obj_t1_nf3/5/6`, `c_obj_t2_nf3/5/6`, `a_obj_t1_r0`]. So `6` was never "decimal-6": the Nira preset carried exponent notation until 2026-10-02. The owner accepted `2` as what Nira calls "Decimal 6 (trimmed)" at the owner sign-off of 2026-10-03 [VERIFIED-as-decision: FINDINGS 2026-10-03, owner decisions; `_gui_reference/manifest.xml`]. The key appears only where `MvsMeshExportNumberFormatAllowed=-1` (OBJ); an FBX echoes `numberAsciiFormatting="5"` with no key set (`a_fbx_t2_r0`). |
 | `MvsMeshExportFileTypeSelectionDisplay` | `0` | Dialog state; inert. |
+
+**What each coordinate type WRITES** - 40 exports of NA167 H2075 components 048 and 108
+in one session, project and output CRS pinned to `epsg:32653`, OBJ / FBX / PLY / LAS
+alike unless a row says otherwise, at rotation `0 0 0` and scale 1 (a rotation: second bullet
+below; a scale: the echo bullet) [VERIFIED: FINDINGS 2026-10-02 export-frame probe;
+`<NA167>/_run/probe_export_frames_2026-10-02/probe_report.md` tables (a) and (b)]:
+
+| Type | Dialog name | The vertices in the file | `transformToModel` in the `.rsInfo` `<Model>` tag |
+|---|---|---|---|
+| `0` | Grid plane | RealityScan's **local scene frame** (048: x -2.13...1.92 m). The CRS label beside it is the project setting carried along; nothing in the export says where on Earth it is | identity, written as an **attribute** |
+| `1` | Project output | **full CRS coordinates** (048: E 383674...383678, N -9372947...-9372945 - the hemisphere error of `06-...` sec. 2.11.1, not a writer fault) | identity, attribute |
+| `2` | Shifted project output | **centred** small numbers (048: x -2.01...1.95 m) | the offset, as a child **element** `1 0 0 E 0 1 0 N 0 0 1 Z 0 0 0 1`: row-major, translation in the last column. Global = vertex + (E, N, Z) |
+| `3` | legacy "Same as XMP" (not offered by the 2.2 dialog) | **Earth-centred (ECEF)**; the CRS label is stale | identity, attribute [VERIFIED: FINDINGS 2026-09-01 NA165; `_run/probe_type3_2026-10-02` case `t3_obj_108`] |
+
+- **The type 2 offset is per COMPONENT**, not per model or part: `_Smoothed_Textured` and
+  `_HighPoly_Raw` of 048 share it to the micrometre, as do its mesh, its PLY, its LAS and
+  every by-parts sidecar; component 108's differs (by 369.7 / 244.0 / 195.8 m). 108's
+  vertices are not centred on zero, so the offset is a component-level centre, not the
+  model's own box [VERIFIED: probe table (b)].
+- **A rotation under type 2 breaks the shift.** With `settingsRotation="-90 -90 0"` the
+  matrix comes out permuted (`0 0 1 E 1 0 0 N 0 1 0 Z 0 0 0 1`) and the file holds
+  vertices far from zero - on NA167 048, x 9756621...9756623, a number made of that
+  component's own offset (about E minus its -9.37 M N), so it is not a general signature:
+  another dive's rotated export sits elsewhere. The probe still resolves the permuted
+  matrix, as `row-major/Mv/perm(1, 2, 0)`. A shifted deliverable must carry rotation
+  `0 0 0`, which is why every repo type 2 profile does [VERIFIED: probe tables (a), (b),
+  cases `a_*_t2_r90`, `a_obj_gui_verbatim`]. The NA168 H2080 sidecar of
+  `09-xml-parameter-files.md` sec. 2.21.1 has the same shape - a rotated type 2 export,
+  settled by the same reading - with vertices ~350 km from its site (`06-...` sec. 3.6).
+- **PLY stores float32**, so a type 1 PLY at UTM magnitude keeps only ~0.06 m (easting) to
+  ~1 m (a -9.37 M northing) of resolution - `a_ply_t1_r0` reads N -9372948...-9372944 in
+  whole metres. Point clouds go out as **type 2 PLY** or as **LAS** (integer records with a
+  scale and an offset; type 1 and type 2 LAS of one cloud agree exactly once the offset is
+  added), never as type 1 PLY. `export_oracle` refuses a type 1 PLY (`ply-float32`)
+  [VERIFIED: probe table (a); `modules/export_oracle.py`].
+- **The LAS header** [VERIFIED: FINDINGS 2026-10-02 "What RealityScan writes in an OBJ
+  header and a LAS header"; 048's dense cloud, probe `a_las_*` and
+  `exports_2026-10-01/048/las`]: version 1.2, 227-byte header, point format 2 (XYZ + RGB,
+  26-byte records), generating software `CaptureReality`. Each axis's scale is its extent /
+  2^32 (the records span the whole int32 range) and the offset is the box centre - near 0
+  for types 0 and 2, the UTM centre for type 1 - so full CRS coordinates cost a LAS no
+  precision. **Only a type 1 LAS is georeferenced inside the file**: two `LASF_Projection`
+  VLRs (GeoKeys 34735 and 34736) describe a user-defined transverse Mercator on GCS 4326
+  (ProjectedCSType 32767; lon0 135, lat0 0, k 0.9996, FE 500000, FN 0) - the parameters of
+  `epsg:32653`, not its code. Types 0 and 2 write no VLR at all; only the sidecar says where
+  they are, which is why the Nira point cloud is type 1 (sec. 17.1). Under rotation
+  -90/-90 the header bounds and the records disagree slightly (x max 0.086 m beyond the
+  records in `a_las_t2_r90`); every unrotated LAS agrees exactly.
+- **The OBJ header** `# N vertices, M faces` states what the file holds: the face count
+  equals the `f` lines in all 61 OBJs under `exports_2026-10-01/<comp>/obj` and in every
+  probe OBJ, whole or part (vertex count too, for the 11 parts of `d_obj_parts_t2`)
+  [VERIFIED: FINDINGS 2026-10-02, same entry]. `export_oracle` therefore BLOCKs a mismatch as
+  `model-truncated` - a file cut short while written, or edited since - and a zero-byte file
+  or an OBJ with no `f` line as `model-empty`, a part held to its own header like a whole
+  file [VERIFIED-by-inspection: `modules/export_oracle.py`, the model checks behind
+  `model-truncated`].
+- **FBX**: Y-up, `UnitScaleFactor` 100 (one unit = 1 m), the model under
+  `PreRotation -90 0 0`. **The type 2 offset is NOT inside the FBX** - only in its
+  `.rsInfo` - so any placement of an FBX (Unreal, sec. 17.5) has to read the sidecar
+  [VERIFIED: FINDINGS 2026-10-02 probe, `a_fbx_t2_r0`].
+- **Texture layer codes in the echo**: `<LayerN type="1">` colour (diffuse),
+  `type="2"` normal map, `type="5"` unwrap page; `exportedLayerCount` counts them. A layer
+  key switched off (`MvsMeshExportTexturing_Color8_0` / `_Normal_0` / `_Unwrap_0` =
+  `false`) writes no pages of that layer - seen on OBJ only. No probe FBX preset named a
+  layer key: the textured `a_fbx_*` cases (`_Smoothed_Textured`) wrote all three layers by
+  the dialog's default (`<stem>_u1_v1_diffuse.png`, `_normal.png`, `_unwrap.png` per tile),
+  and the 11
+  parts of `d_fbx_parts_t2` - the untextured `_HighPoly_Raw` - wrote no texture page at all
+  [VERIFIED: probe cases `e_obj_layers_c/_n/_u/_nu/_cn`, the `a_fbx_*` and `d_fbx_parts_t2`
+  listings, `probe_cases.txt`].
+- **Echoes that do not follow the file** [VERIFIED: FINDINGS 2026-10-02 "The `.rsInfo`
+  echo: `transformToModel` is the INVERSE export transform ..."; probe `presets` beside
+  `cases`]. Colour: a coloured PLY or LAS echoes `exportVertexColors="0"` (the files carry
+  red/green/blue; LAS point format 2), while an OBJ or FBX exported with
+  `MvsMeshExportColors=false` echoes `2` (`a_obj_t2_r0`, `a_fbx_t2_r0`, `d_obj_parts_t2`) -
+  the attribute follows nothing, and `export_oracle` never compares it
+  (`testing/test_export_oracle.py::test_vertex_colours_are_never_compared_with_the_echo`).
+  Normals: a LAS echoes `exportVertexNormals="0"` under a preset asking for normals.
+  Number format: every FBX, PLY and LAS of the probe echoes `numberAsciiFormatting="5"`
+  under a preset that names no format - on a binary format that echo is not the preset's.
+  **`transformToModel` is the INVERSE of the export transform**, mapping the FILE back to the
+  model: `ModelExportParamsObj.xml` (`settingsScale="100 100 100"`, type 0) wrote
+  `0.01 0 0 0 0 0.01 0 0 0 0 0.01 0 0 0 0 1` beside NA167 `048/obj/`, and
+  `...Obj_Metric.xml` (scale 1) the identity beside `048/obj_metric/` - same model, same day.
+  So "identity" in the table above holds at scale 1 and rotation `0 0 0`, which is every
+  probe case; it is not a property of the type.
+
+The `.rsInfo` `<ModelExport>` echo is compared with the preset that should have produced it
+by `python -m modules.export_oracle DIR [--preset XML] [--crs epsg:N] [--flight-log TXT]
+[--expect-type 0|1|2] [--allow-local] [--json]` - exit `0` ok, `2` blocked, `4` usage
+error. A pairing of preset key and echo seen to follow at two values or more is OBSERVED
+and a mismatch BLOCKs; one seen at a single value (or on another format only) is ASSUMED
+and only WARNs. It also checks the frame: type 1 coordinates (bounding box read from the
+file) and the type 2 offset must fall inside the CRS area of use and, with a flight log,
+the nav envelope padded 25 m [VERIFIED-by-inspection: `modules/export_oracle.py` module
+docstring and `main`].
 
 Additional GUI-documented controls absent from every repo preset
 [OFFICIAL: tools/export]. Binary key candidates from the 2.2 executable's string
@@ -1359,25 +1604,46 @@ file with `Texture maximal side` below 32768 silently downsamples
 
 | File | FormatVersion | ByParts | TileType | Tex format / pix | Colors | Scale | CRS type | Preset & notes |
 |---|---|---|---|---|---|---|---|---|
-| `ModelExportParamsOBJ_NiraParts.xml` | 0 | **1** | 0 (`u1_v1`) | `png` / `24bppBGR` | false | 1.0 | 3 | `Custom`, `NumberFormat=6`, `Texturing=true` |
-| `ModelExportParamsFBX_Parts.xml` | 13 | **1** | 0 | `png` / `24bppBGR` | false | 1.0 | 3 | `Custom`, `Materials=true`, `Texturing=-1` |
-| `ModelExportParamsPLY_DensePoints.xml` | 13 | 0 | 0 | — | **true** | 1.0 | 0 | `Custom`, `Texturing=0`, `Materials=false` |
-| `ModelExportParamsObj.xml` | 0 | 0 | 0 | `jpg` / `24bppBGR` (+ `_Normal_0` layer) | false | 100.0 | 0 | `Unreal`, `NumberFormat=5` |
-| `ModelExportParams.xml` | 13 | 0 | 0 | `jpg` / `24bppBGR` | false | 100.0 | 3 | `Maya + Arnold, Unreal` |
+| `ModelExportParamsOBJ_NiraParts.xml` | 0 | **1** | 0 (`u1_v1`) | `jpg` / `24bppBGR`, colour layer only | false | 1.0 | **2** | `Custom`, rotation 0, `NumberFormat=2`, normals off, `_Normal_0` / `_Unwrap_0` off; all 49 keys of the GUI OBJ dialog. **Nira**, `ExportDeliverables.bat` |
+| `ModelExportParamsFBX_Parts.xml` | 13 | **1** | 0 | `png` / `24bppBGR`, colour layer only | false | 1.0 | **2** | `Custom`, rotation 0, `Materials=true`, normals off, layer keys named. **Unreal**, `ExportDeliverables.bat` |
+| `ModelExportParamsPLY_DensePoints.xml` | 13 | 0 | 0 | - | **true** | 1.0 | **2** | `Custom`, `Texturing=0`. Dense PLY for local use, `ExportDeliverables.bat` |
+| `ModelExportParamsLAS_ProjectOutput.xml` | 13 | 0 | 0 | - | **true** | 1.0 | **1** | the PLY profile with one value changed. **Nira point cloud**, `ExportDeliverables.bat` (georeferenced only) |
+| `ModelExportParamsObj_MetricShifted.xml` | 0 | 0 | 0 | `jpg` / `24bppBGR`, colour layer only | false | 1.0 | **2** | the Nira profile, not by parts. **Cesium** mesh, `run_decimate.py` |
+| `ModelExportParamsLocal_OBJ_Parts.xml` / `...Local_FBX_Parts.xml` / `...Local_PLY_DensePoints.xml` | as their twin | | | | | | **0** | the three `ExportDeliverables.bat` profiles with the type changed and nothing else; selected only by `RS_ALLOW_UNPINNED_CRS=1` (`--local-frame`). Not publishable |
+| `ModelExportParamsObj.xml` | 0 | 0 | 0 | `jpg` / `24bppBGR` (+ `_Normal_0` layer) | false | 100.0 | 0 | `Unreal`, `NumberFormat=5`. `ModelToFinal.bat` format `obj`. FRAME: LOCAL |
+| `ModelExportParamsObj_Metric.xml` | 0 | 0 | 0 | as `...Obj.xml` | false | 1.0 | 0 | `[[Custom]]`, `NumberFormat=5`. `ModelToFinal.bat` format `objmetric`; `run_decimate.py --local-frame`. FRAME: LOCAL |
+| `ModelExportParams.xml` | 13 | 0 | 0 | `jpg` / `24bppBGR` | false | 100.0 | **0** (was 3) | `Maya + Arnold, Unreal`. Read by no workflow |
 | `ModelExportParamsFBX_U1V1.xml` | 13 | 0 | **0** | `png` / `32bppBGRA` | false | 100.0 | 0 | `Maya + Arnold, Unreal`, `Materials=false` |
 | `ModelExportParamsFBX_UV.xml` | 13 | 0 | **1** | `png` / `32bppBGRA` | false | 100.0 | 0 | same |
 | `ModelExportParamsFBX_UDIM.xml` | 13 | 0 | **2** | `png` / `32bppBGRA` | false | 100.0 | 0 | same |
-| `ModelExportParamsFBX_U1V1_material.xml` / `…UDIM_material.xml` | 13 | 0 | 0 / **2** | `png` / `32bppBGRA` + `_Normal_0` layer | false | 100.0 | 0 | same, `Materials=true` |
-| `ModelExportParamsGLB.xml` | 0 | 0 | *(absent)* | `jpeg` / `24bppBGR`, keys suffixed **`_no_alpha`** | `0` | 10.0 | 0 | **`[[Custom]]`**, `EmbeddTxrs=true`, **`MvsExportRotationX=-90.0`**, `IsGeoreferenced=1.0` |
+| `ModelExportParamsFBX_U1V1_material.xml` / `...UDIM_material.xml` | 13 | 0 | 0 / **2** | `png` / `32bppBGRA` + `_Normal_0` layer | false | 100.0 | 0 | same, `Materials=true`. `...U1V1_material` is `ModelToFinal.bat` format `fbx` |
+| `ModelExportParamsGLB.xml` | 0 | 0 | *(absent)* | `jpeg` / `24bppBGR`, keys suffixed **`_no_alpha`** | `0` | 10.0 | 0 | **`[[Custom]]`**, `EmbeddTxrs=true`, **`MvsExportRotationX=-90.0`**, `IsGeoreferenced=1.0`. `ModelToFinal.bat` format `glb` |
 
-[VERIFIED-by-inspection: `RS_CLI/Metadata/ModelExportParams*.xml`, 2026-08-04]
+[VERIFIED-by-inspection: `RS_CLI/Metadata/ModelExportParams*.xml`, 2026-10-02; consumers
+from `modules/rs_preflight.py::WORKFLOWS` and `finish_model.py::EXPORT_PRESETS`]
 
-Eleven files; only three have a production call site — `…OBJ_NiraParts.xml`,
-`…FBX_Parts.xml`, and `…PLY_DensePoints.xml` (whose call site is defective,
-§13.7). The other eight are unreferenced by any `.bat`
-[VERIFIED-by-inspection: `RS_CLI/Scripts/*.bat`, 2026-08-04], though
-`SetVariables.bat` defines convenience variables for several of them.
-`MvsMeshExportInfoFile=true` in **all eleven**.
+Seventeen files: the twelve committed (HEAD) and five added on 2026-10-02 (`...LAS_ProjectOutput`,
+`...Obj_MetricShifted` and the three `...Local_*` twins). Until 2026-10-02 the Nira and Unreal profiles and `ModelExportParams.xml`
+carried type **3**, the dense PLY and every other preset type **0**; the Nira OBJ named 39 of the 49 keys of its dialog
+and no `_Normal_0` / `_Unwrap_0` key, the FBX no layer key at all, and both asked for
+vertex normals. The NA167 H2075 exports of 2026-10-01 were made with type 0 presets and
+went out in the local frame under a valid `epsg:32653` label, every run exit 0
+(`12-...` `F-89`).
+The rewrite followed the probe above and is held by `testing/test_export_presets.py`: no
+preset carries type 3; every type 2 profile has zero rotation, unit scale, zero move,
+`Custom` and the info file; the LAS profile is the PLY one at type 1; each `Local_*` twin
+differs from its profile only in the type. `MvsMeshExportInfoFile=true` in **all
+seventeen**.
+
+**Deviations from the owner's GUI export, signed off by the owner on 2026-10-03** (each
+file says so in its header, and `_gui_reference/manifest.xml` lists them; until that day
+they were marked "awaiting owner sign-off"). Accepted as recommended: rotation -90/-90 -> 0
+(forced by the probe), UDIM -> off (tile type 0), the unwrap layer off, and number format 2
+as Nira's "Decimal 6 (trimmed)". Kept: the large-triangle threshold at the owner's own
+values, 238 in the texture presets and 400 in the unwrap ones - Nira's 250 was declined
+[VERIFIED-as-decision: FINDINGS 2026-10-03, owner decisions; VERIFIED-by-inspection:
+`testing/test_export_presets.py::SIGN_OFFS`, which holds every file to saying so]. A pinned
+value changes only on probe evidence or a new owner decision.
 
 ### 13.7 The deliverable export workflow (`ExportDeliverables.bat`)
 
@@ -1391,31 +1657,167 @@ cmd /c modules\realityscan_interface\RS_CLI\Scripts\ExportDeliverables.bat ^
     "F:\na156_h2024_v2\exports\components.names"
 ```
 
-1. `-load`, sweep `"Model 1"`…`"Model 9"` residuals, `-save` **once**.
-2. `-exportModel <name>_Simplified_Textured … \obj\<name>.obj ModelExportParamsOBJ_NiraParts.xml`
-3. `-exportModel <name>_Simplified_Textured … \fbx\<name>.fbx ModelExportParamsFBX_Parts.xml`
-4. `-selectModel <name>_HighPoly_Raw` → `-calculateVertexColors` →
-   `-exportModel <name>_HighPoly_Raw … \ply\<name>_dense.ply ModelExportParamsPLY_DensePoints.xml`
-5. `-quit` **without saving** — the vertex colors are computed in memory only,
+0. **Before an instance boots** (2026-10-02), in this order: `SetVariables.bat` runs the
+   preflight gate first (`RS_WORKFLOW=ExportDeliverables.bat`; its exit `2`-`5` ends the
+   script); then the three arguments, the project and the names file must exist; the seven
+   export presets of both frames must exist; the FRAME is chosen by ONE variable -
+   `RS_ALLOW_UNPINNED_CRS` exactly `1` selects the `Local_*` type 0 presets and no LAS,
+   anything else is georeferenced and **requires `RS_PROJECT_CRS`** (`authority:id`; only
+   its first token is kept), or the script exits 1 having started nothing;
+   `RS_EXPORT_MESH_SUFFIX`, when set, must be letters, digits and underscores only (below);
+   the names file must name at least one component; and every
+   `<out>\<comp>\{obj,fbx,ply,las}` folder must
+   be **empty** (an earlier export left in place would be verified as this one, and
+   deliverables are never overwritten). Only then `startRealityScan.bat gated`
+   [VERIFIED-by-inspection: `ExportDeliverables.bat`, `call SetVariables.bat` before
+   `:paramsMissing`, `:frameLocal` / `:crsMissing`, `:meshSuffix`, `:emptyList` and
+   `:check_empty`].
+1. `-load`, `-setOutputCoordinateSystem %RS_PROJECT_CRS%`, sweep `"Model 1"`...`"Model 9"`
+   residuals, `-save` **once**; then `-setProjectCoordinateSystem` and
+   `-setOutputCoordinateSystem` again, in memory only, for the exports. Under
+   `RS_EXPORT_KEEP_PROJECT=1` the pre-save pin, the sweep and the `-save` are skipped; under
+   a relabel the pre-save pin is skipped (2026-10-03, below).
+2. Per component: `-selectComponent <name>` first (see below), then
+   `-exportModel <name>_<mesh suffix> ... \obj\<name>.obj` with the Nira OBJ profile; the
+   suffix is `Simplified_Textured` unless `RS_EXPORT_MESH_SUFFIX` names another (below).
+3. `-exportModel <name>_<mesh suffix> ... \fbx\<name>.fbx` with the Unreal FBX profile.
+4. `-selectModel <name>_HighPoly_Raw` -> `-calculateVertexColors` ->
+   `-exportModel <name>_HighPoly_Raw ... \ply\<name>_dense.ply` with the dense PLY profile.
+5. Georeferenced only: `-exportModel <name>_HighPoly_Raw ... \las\<name>.las` with
+   `ModelExportParamsLAS_ProjectOutput.xml` - the Nira point cloud, from the same
+   coloured vertices. `RS_EXPORT_SKIP_PLY` skips the PLY **and** the LAS.
+6. `-quit` **without saving** - the vertex colors are computed in memory only,
    deliberately, so the project stays lean.
+7. **The export oracle**, after the quit and before success is reported: every format
+   folder of every component through
+   `python -m modules.export_oracle <folder> --preset <its preset> --expect-type <2|1|0>
+   (--crs %RS_PROJECT_CRS% | --allow-local)`, with the interpreter the gate ran on.
 
-[VERIFIED-by-inspection: `RS_CLI/Scripts/ExportDeliverables.bat`]
+**Exit codes**: `0` exported and verified (and relabelled, when asked); `1` failed, or
+refused before the boot; `2`-`5` the preflight gate (`SetVariables.bat`: `2` blocked, `3`
+RealityScan absent, `4` the gate asked wrongly, `5` the gate could not run); **`6` exported
+and the export oracle BLOCKED it, or the relabel refused** - the files stay on disk for
+inspection and are not a deliverable; **`7` exported, NOT VERIFIED** (georeferenced, no
+interpreter, e.g. `RS_PREFLIGHT=off`; under a relabel not relabelled either). A local-frame run with
+no interpreter prints `EXPORT NOT VERIFIED` and exits `0`: every publisher refuses type 0 on
+its own [VERIFIED-by-inspection: `RS_CLI/Scripts/ExportDeliverables.bat` header and
+`:verifyExports`].
 
-**KNOWN DEFECT, unfixed as shipped:** step 4 selects
-`<name>_HighPoly_Raw`, which **the model recipe does not reliably leave in the
-project** (§5.4) — on the H2024 assembly it was probed absent. When it is
-absent, `-selectModel` reports `err:5601` / `2147942487`, and unlike the
-tolerant `:try_delete_model`, `:export_component` calls the strict `:run`
-subroutine three times with `|| exit /b 1` — so the PLY step **aborts the whole
-export**, taking the remaining components with it (the caller's
-`call :export_component "%%N" || goto :fail` unwinds to `:fail` and quits). The
-finding records the intended fallback: **use `_HighPoly_Textured`, the densest
-model guaranteed to exist**, or `-duplicateSelectedModel` right after `[1/8]`
-[VERIFIED: FINDINGS 2026-07-29; the OBJ and FBX steps were verified end to end
-on the 133-camera component, the PLY step was not]. Because the OBJ and FBX
-exports for a component run *before* its PLY step, an abort mid-list leaves a
-partially-populated `exports\` tree — check for `ply\<name>_dense.ply` per
-component before assuming the set is complete.
+The Python driver `modules/export_deliverables.py` takes `--crs`, `--flight-log` (a
+zone-tagged log both supplies the CRS and overrides an inherited `RS_PROJECT_CRS`; a `--crs`
+that disagrees with the tag is refused) or `--local-frame` (sets
+`RS_ALLOW_UNPINNED_CRS=1`; otherwise the variable is removed, so a value left in the shell
+cannot turn an export local), refuses a non-empty format folder before it starts the
+script, and verifies every folder again with the flight log's nav envelope. A `6` from the
+`.bat` with a Python pass still fails the driver (exit 1) [VERIFIED-by-inspection:
+`modules/export_deliverables.py::resolve_frame`, `apply_frame`, `judge_export`]. A fourth
+way to give the frame, `--frame-from-workspace ROOT`, reads it from the workspace AT LAUNCH:
+`--crs` and `--flight-log` from its zone-tagged flight log (the latest merge's first), else
+`--local-frame`; it is refused beside any of the other three. It exists because a frame
+read when a plan was BUILT is `--local-frame` for a dive whose georeference or merge stage
+writes the tagged log later - the headless plan baked exactly that into a georeferenced
+export, which went out local, verified as local, exit 0 (review 2026-10-02). So
+`wildscan.session.planned_export_frame` hands the driver the workspace whenever an enabled
+stage runs before the export, and the TUI re-resolves the flags at launch
+(`with_export_frame`) [VERIFIED-by-inspection: `export_deliverables.workspace_frame_args`,
+`drive`; `wildscan/session.py`].
+
+**What the tail oracle cannot see: a wrong UTM ZONE.** A type 2 offset in UTM metres lies
+inside the area of use of every zone of its hemisphere, so an area-of-use test passes an
+export pinned to the wrong zone of the right hemisphere. `ExportDeliverables.bat` gives its tail oracle `--crs %RS_PROJECT_CRS%` and no
+flight log, so a wrong `RS_PROJECT_CRS` zone passes there; only the nav envelope (the Python
+driver's re-verification with `--flight-log`) or the dive's own CRS from a zone-tagged log
+catches it [VERIFIED: FINDINGS 2026-10-02 "Wrong hemisphere: two different mistakes ...",
+fourth bullet; `ExportDeliverables.bat` `:verifyExports`]. Run exports through the driver
+with the dive's flight log. (`RS_EXPORT_FLIGHT_LOG`, below, gives the tail the flight log
+too; the driver sets it under `--relabel-to` only.)
+
+**Remedy (A): `--relabel-to`** (owner decision 2026-10-03, for NA167 H2075 - an alignment
+georeferenced in the other hemisphere of its zone, `06-...` sec. 2.11.1) [VERIFIED: FINDINGS
+2026-10-03 [NA167 H2075] "Remedy (A): what a 53S export writes, and the sanctioned
+relabel"; `modules/export_deliverables.py::resolve_relabel`, `judge_export`;
+`ExportDeliverables.bat` header, `:relabelExports`]:
+
+```bat
+py -3.13 modules\export_deliverables.py --project <NA167 smoothed .rsproj> --exports <EMPTY dir> ^
+    --names <list> --relabel-to epsg:32653 ^
+    --flight-log C:\Users\jonat\Desktop\NA167_H2075_9-11-26\raw\nav\flight_log_53N.txt ^
+    --relabel-reason "owner decision 2026-10-03, remedy (A), FINDINGS 2026-10-03 [NA167 H2075]" ^
+    --keep-project --mesh-suffix Smoothed_Textured
+```
+
+- `--relabel-to` names the dive's REAL CRS (a WGS 84 UTM code); the export is pinned to its
+  twin (`RS_PROJECT_CRS=epsg:32753`). Refused before the boot (exit 1): without
+  `--flight-log` (the nav is the only check that catches a wrong zone) or `--relabel-reason`
+  (no default may speak for a dive; review 2026-10-03), beside
+  `--local-frame` or `--frame-from-workspace`, a `--crs` that is neither code, a zone-tagged
+  log naming any other code (naming the TWIN means the alignment is right: re-export under
+  it, never relabel), a reason with `" % ^ ! & | < >`, a flight-log path with `%` or `^`,
+  and a relabel tool that cannot load or says it could not run here
+  (`hemisphere_relabel.preflight`: the codes, numpy and pyproj, RealityScan's own
+  `epsg.xml` labels for both codes).
+- The `.bat` is told `RS_EXPORT_RELABEL_TO` (the real CRS, matched against the 120 UTM
+  codes), `RS_EXPORT_RELABEL_REASON` (handed to the tool by NAME, `--reason-env`, so the
+  text is never parsed by cmd) and `RS_EXPORT_FLIGHT_LOG` (absolute; a hand run must set it
+  too - the script refuses a relabel without it, and makes a relative path absolute before
+  checking it, because the tail runs from the checkout root). Relabel mode does NOT
+  pin the output CRS before the `-save`: the save never persists the twin; both pins happen
+  in memory after it.
+- Its tail runs `python -m modules.hemisphere_relabel <folder> --from <twin> --to <real>
+  --reason-env RS_EXPORT_RELABEL_REASON --flight-log ...` over EVERY format folder before
+  the oracle, which then runs with `--crs <real>`: any refusal exits `6` (EXPORT NOT
+  RELABELLED, oracle not run), no interpreter exits `7`. The driver then relabels again (an
+  idempotent no-op that says so) and verifies under the real CRS; any refusal fails the run
+  with the files and every `hemisphere_relabel.json` record kept.
+- The tool edits labels only, through one audited path, recorded for a byte-identical
+  `--undo` (`06-...` sec. 2.11.1); a relabelled folder verifies with one
+  `relabelled-hemisphere` WARN, and a file edited, added or lost after the relabel - or a
+  LAS whose own GeoKeys disagree with its sidecar - is a BLOCK in the oracle,
+  `publish_nira.py` and `publish_cesium.py`.
+
+**`--keep-project` (`RS_EXPORT_KEEP_PROJECT=1`)**: no residual `"Model N"` sweep and no
+`-save` - the export never modifies the project; the CRS pins still happen in memory before
+it. Use it on a finished project: NA167 holds 6 stray `"Model N"`, and deleting them needs
+the owner's approval. Any value but `1` or `0` is refused before the boot by both entry
+points [VERIFIED-by-inspection: `ExportDeliverables.bat` `:projectKept`, `:keepUnclear`;
+`export_deliverables.resolve_keep_project`].
+
+**`--mesh-suffix SUFFIX` (`RS_EXPORT_MESH_SUFFIX`)**: the OBJ and the FBX are exported from
+`<name>_SUFFIX`; unset or empty, `<name>_Simplified_Textured` (what `GenerateModel.bat`
+leaves). NA167 H2075's deliverable mesh is `<name>_Smoothed_Textured`, the owner's smooth
+pass, which the 2026-10-01 export used. The suffix is expanded inside the quoted model name
+of the `-exportModel` lines, so anything but letters, digits and underscores is refused
+before the boot (hard rule 8) - by the `.bat` (read with delayed expansion only, never
+echoed) and, before the gate, by the driver, which also refuses an empty `--mesh-suffix`
+and removes an inherited `RS_EXPORT_MESH_SUFFIX` when the flag is absent. The point clouds
+stay `<name>_HighPoly_Raw`. Nothing before the boot checks that the project holds the
+named model [VERIFIED-by-inspection: `ExportDeliverables.bat` `:meshSuffix`,
+`:meshSuffixBad`; `export_deliverables.check_mesh_suffix`, `apply_mesh_suffix`].
+
+**The other two export drivers share the frame rules** (`resolve_frame`, `apply_frame`,
+`verify_folder`) [VERIFIED-by-inspection: `finish_model.py`, `run_decimate.py`,
+`ModelToFinal.bat` headers and argument parsers, 2026-10-02]:
+
+| Driver | Frame flags | What it exports, and the verdict |
+|---|---|---|
+| `run_decimate.py` | `--crs`, `--flight-log` (nav envelope; a zone-tagged one also sets the CRS), `--local-frame`; refused before anything starts (exit 1) when none gives a CRS and `--local-frame` is absent | one OBJ per component with `ModelExportParamsObj_MetricShifted.xml` (type 2, the Cesium mesh), or `...Obj_Metric.xml` (type 0) under `--local-frame`; project and output CRS pinned before the first component whenever one is known; every export verified inside `Rs.export`, a BLOCK failing the component with the OBJ left on disk |
+| `finish_model.py` -> `ModelToFinal.bat` (attach) | `--crs` (passed as `RS_PROJECT_CRS`, pinned before the export), `--flight-log` (a zone-tagged one also sets the CRS), `--local-frame` (refused with a georeferenced preset); none is required, since every preset it can pick is local | **FRAME: LOCAL**: every preset `ModelToFinal.bat` picks for `--format obj` / `objmetric` / `fbx` / `glb` is type 0 (`finish_model.EXPORT_PRESETS`, held to the script by `testing/test_export_wiring.py`) - an engine or inspection model, never a deliverable. The frame is read from the preset before the attach; an `--outdir` holding another export is refused up front, since the oracle reads the whole folder against this run's one preset |
+| `ModelToFinal.bat` tail | - | after the export AND the save, `export_oracle <dir> --preset <its preset> --allow-local [--crs %RS_PROJECT_CRS%]`; a BLOCK (or an unreachable checkout root) exits **`6`**, the scene saved and the files left for inspection; with no interpreter it prints `EXPORT NOT VERIFIED` and still exits `0` (FRAME: LOCAL - every publisher refuses type 0). `finish_model.py` treats `0` / `6` / `7` as "exported" and verifies again; its own BLOCK, or a `6` it does not reproduce, is exit 1 |
+
+[VERIFIED-by-inspection: `RS_CLI/Scripts/ExportDeliverables.bat`, 2026-10-02]
+
+**[SUPERSEDED] "KNOWN DEFECT, unfixed as shipped: `_HighPoly_Raw` is not reliably left in
+the project, so the PLY step aborts the whole export."** The diagnosis was wrong:
+`-selectModel` resolves a name only inside the **active component**, and fails with the
+same `2147942487` a missing model gives. `<name>_HighPoly_Raw` is present for every
+component; what was missing was a `-selectComponent "<name>"` before it, which the workflow
+now issues before every export of the component (OBJ and FBX had worked because
+`-exportModel` resolves a model name globally) [VERIFIED: FINDINGS 2026-09-02 "RESOLVED:
+the dense-PLY missing model was a missing -selectComponent"; NA168 H2080 2026-08-31; the
+`:export_component` comment]. The unreachable `_HighPoly_Textured` fallback that once
+followed the PLY step is gone. Because the OBJ and FBX exports for a component run
+*before* its point clouds, an abort mid-list still leaves a partially-populated
+`exports\` tree; with the oracle at the tail such a run never reports success.
 
 The names file must be **BOM-free**: `Set-Content -Encoding utf8` in Windows
 PowerShell 5.1 writes a BOM, and a BOM on line 1 of a list file silently
@@ -1739,9 +2141,12 @@ each platform's own API from outside RealityScan.
 | Preferred format | **OBJ, not FBX** | [VERIFIED-as-guidance: help.nira.app article 5591333681307, recorded in `publish_nira.py` + HANDOFF 2026-07-29] |
 | Mesh by parts | **Yes** | same |
 | Vertex colors | **No** | same |
-| Number precision | **decimal-6** (`MvsMeshExportNumberFormat=6`) | same |
+| Number precision | **decimal-6** ("Decimal 6 (trimmed)"). The repo's `MvsMeshExportNumberFormat=6` was **exponent notation**, not six decimals; the profile now carries `2`, which writes 6 decimals (sec. 13.5) - accepted by the owner as Nira's setting at the owner sign-off of 2026-10-03 | same; [VERIFIED: FINDINGS 2026-10-02 probe, cases `c_obj_*`]; [VERIFIED-as-decision: FINDINGS 2026-10-03, owner decisions] |
 | CRS | matched **cartesian** project/output CRS; if the preferred CRS is not cartesian, use the UTM zone matching the model's location | [OFFICIAL: tools/niraexport] + same |
-| Point clouds | **PLY is REFUSED.** Only LAS / LAZ / E57, and a point cloud must be part of the **initial** upload — it cannot be appended later | [VERIFIED-as-guidance: `publish_nira.py`] |
+| Coordinate type | **Shifted project output** (type 2), zero rotation; the offset travels in the info file | [VERIFIED-as-guidance: `publish_nira.py` docstring] + sec. 13.5 |
+| Normals, maps | no vertex normals, no normal maps, no unwrap pages; JPG preferred | same |
+| Size | at most 200 M triangles per asset; OBJ under 2 GB | same |
+| Point clouds | **PLY is REFUSED.** Only LAS / LAZ / E57, and a point cloud must be part of the **initial** upload - it cannot be appended later | [VERIFIED-as-guidance: `publish_nira.py`] |
 | Include | the `.mtl`, the textures, and the `.rcInfo`/`.rsInfo` sidecar (it carries georeferencing) | same |
 | Scripted upload | Nira's official client `github.com/NiraOfficial/niraclient`. **Requires a Nira ENTERPRISE plan**; Individual/Professional accounts are browser-upload only | same |
 
@@ -1754,20 +2159,56 @@ alongside the model) and *Open in the default web browser after upload*.
 so a Nira upload of a large asset is another consumer of the cache disk that
 §12.4 is about.
 
-`ModelExportParamsOBJ_NiraParts.xml` is exactly this specification
-(`ByParts=1`, `Colors=false`, `NumberFormat=6`, `TexImgFormat=png`,
-`InfoFile=true`, scale 1.0). `publish_nira.py` builds an explicit typed JSON
-file list rather than relying on Nira's auto-detection (its docstring records
-that image auto-detection is unreliable) and pipes it to
-`nira.py asset create <name> photogrammetry`.
+`ModelExportParamsOBJ_NiraParts.xml` is this specification since 2026-10-02: type 2,
+rotation 0, `ByParts=true`, `Colors=false`, normals off, colour layer only (normal and
+unwrap layers off), `TexImgFormat=jpg`, `NumberFormat=2`, `InfoFile=true`, scale 1.0
+(sec. 13.6). Until then it carried type 3, png, normals on and `NumberFormat=6`.
+`publish_nira.py` builds an explicit typed JSON file list rather than relying on Nira's
+auto-detection (its docstring records that image auto-detection is unreliable) and pipes
+it to `nira.py asset create <name> photogrammetry`.
 
-**KNOWN DEFECT, unfixed as shipped:** `publish_nira.py`'s sidecar filter is
-`SIDECAR = {'.rcinfo'}` — the **legacy** extension. RealityScan 2.2 writes
-`<model>.<ext>.rsInfo`, whose lower-cased suffix is `.rsinfo`, so the info file
-is **silently excluded from the Nira file list** even though the script's own
-docstring says to include it because it carries georeferencing. Fix: accept
-both `.rsinfo` and `.rcinfo` [VERIFIED-by-inspection: `publish_nira.py`
-vs the verified export layout in §13.4, 2026-08-04].
+```bat
+py -3.13 publish_nira.py --name "NA167 048" --dir <exports>\<comp>\obj ^
+    --pointcloud-dir <exports>\<comp>\las --crs epsg:32653 ^
+    --flight-log <dive>\flight_log_53N_UTM.txt --niraclient <niraclient dir> [--dry-run]
+```
+
+**What it refuses, every one a `SystemExit` with no bypass flag** (an upload cannot be
+taken back, and nothing on Nira's side says a mesh is in the wrong place)
+[VERIFIED-by-inspection: `publish_nira.py` module docstring and `build_file_list`]:
+
+- any `export_oracle` BLOCK on any sidecar - a by-parts mesh has one sidecar per part
+  (sec. 13.4) and each is checked; a finding repeated by every part is printed once;
+- a mesh that is not type 2 with zero rotation and unit scale (`MESH_TYPE='2'`), and a
+  LAS/LAZ/E57 that is not type 1 (`POINTCLOUD_TYPE='1'`: a point-cloud reader takes its
+  coordinates from the file and never opens the sidecar);
+- coordinates in the wrong hemisphere of their UTM zone (`wrong-hemisphere`, `06-...`
+  sec. 2.11.1): the refusal then carries the owner's two remedies, not "re-export", which
+  would write the same offset again;
+- a sidecar (or its LAS) edited, added or lost after a hemisphere relabel, or an
+  interrupted or unreadable `hemisphere_relabel.json` (`relabel-disagrees`,
+  `relabel-unlisted`, `relabel-missing`, `relabel-incomplete`,
+  `relabel-record-unreadable`); a LAS whose own coordinate system (its GeoKeys) is not its
+  sidecar's (`las-crs-mismatch`, `las-crs-unverifiable`); a folder relabelled through
+  `modules.hemisphere_relabel` uploads with its provenance logged as a
+  `relabelled-hemisphere` WARN (sec. 13.7);
+- sidecars of one asset that disagree on CRS or on offset; a model present as more than
+  one export (`--dir` is ONE mesh folder; `--pointcloud-dir` adds the LAS);
+- an OBJ at or over 2 GiB (`NIRA_OBJ_MAX_BYTES`), more than 200 M faces
+  (`NIRA_MAX_FACES`), a texture side over 32768 (`NIRA_MAX_TEXTURE_SIDE`), an empty or
+  unreadable point cloud or image header.
+
+Only the textures the geometry references are uploaded: RealityScan writes an `_unwrap`
+page and a normal map per page whenever a preset does not switch them off, and nothing
+references the unwrap pages (7 of 21 texture files in an NA167 OBJ folder).
+`publish_batch.py` passes `--preset`, `--pointcloud-dir` + `--pointcloud-preset` (when
+`las\` holds a file), `--crs` and `--flight-log` for each component.
+
+**[SUPERSEDED] "KNOWN DEFECT, unfixed as shipped: the sidecar filter is
+`SIDECAR = {'.rcinfo'}`."** Fixed 2026-10-02: `SIDECAR = {'.rcinfo', '.rsinfo'}`, so the
+2.2 `<model>.<ext>.rsInfo` is uploaded with the mesh [VERIFIED-by-inspection:
+`publish_nira.py`; `testing/test_publish_nira.py`]. Until then the info file - the one
+file that carries the georeferencing - was silently left out of every Nira file list.
 
 **The dense PLY deliverable is for local use only** and is explicitly not a
 Nira artifact [VERIFIED-by-inspection: `ExportDeliverables.bat` header].
@@ -1794,8 +2235,9 @@ current tiler** [VERIFIED-as-guidance: `publish_cesium.py` docstring,
 publish path that consumes it.)
 
 **[CONTRADICTED — the long-standing "Cesium ignores depth" belief is wrong.]**
-A live probe (ion asset `5171554`, `testing/probe_cesium_depth.py`,
-2026-08-31) uploaded a 435-byte OBJ box with
+A live probe (ion asset `5171554`, `archive/campaign_drivers/probe_cesium_depth.py` - in
+`testing/` until it was archived, settled, on 2026-10-04; a re-run creates an asset on the
+owner's ion account and needs `--staging` from there - 2026-08-31) uploaded a 435-byte OBJ box with
 `position=[133.634688, 3.584574, -512.46]` and read it back from the asset's
 own `tileset.json` at **h = −512.46 m, error −0.000 m**. ion neither refuses
 nor clamps heights below the ellipsoid. Two *other* faults produced every
@@ -1839,6 +2281,43 @@ anchor, and passes the anchor as `options.position`:
 
 Step 5 is not optional decoration — ion reports COMPLETE for an asset in the
 wrong place, so placement is confirmed by census, never by status.
+
+**Before anything is uploaded, the frame is refused unless the sidecar proves it**
+(2026-10-02) [VERIFIED-by-inspection: `modules/cesium_placement.py`
+`assert_placeable_type`, `resolve_to_global`, `_validate_global`, `diagnose_hemisphere`]:
+
+- coordinate type `0` (local scene frame) and `3` (ECEF under a stale label) raise
+  `PlacementError` naming the type 2 preset to re-export with
+  (`ModelExportParamsObj_MetricShifted.xml`; the Nira / Unreal by-parts profiles for the
+  deliverables) and `RS_PROJECT_CRS`. Both write a sidecar that LOOKS placeable - a real
+  CRS label beside a `transformToModel` with no offset in it;
+- a sidecar with no matrix or an identity one CLAIMS its vertices are already global; that
+  claim is held to the same area-of-use and padded nav-envelope test as a candidate reading
+  (it used to return early, which is how the NA167 `048/obj_metric` pilot was planned on
+  the equator). A CRS that is **not projected** is refused outright, flight log or not (its
+  area of use is the whole world, and "a flight log does not make degrees metric"); a
+  projected CRS whose area of use contains its own origin (Web Mercator, a national grid, a
+  polar projection) is refused only when no flight log is given; a CRS with no area of use
+  needs the flight log too [VERIFIED-by-inspection: `cesium_placement._evidence_bounds`];
+- coordinates that fail the test but pass it with the northing moved by the UTM southern
+  false northing (10,000,000 m) are refused as **in the wrong hemisphere**, with the
+  latitude they really sit at and the cause (`06-...` sec. 2.11.1).
+
+So an NA167 dry-run now fails instead of planning a mesh on the equator:
+`publish_cesium.py --dry-run --flight-log <NA167 log>` on the probe's type 2 OBJ exits 2
+with "lies in the wrong hemisphere ... It cannot be placed", and creates no staging folder
+[VERIFIED: read-only run on probe case `a_obj_t2_r0`, 2026-10-02,
+`<NA167>/_run/preflight_work/wf3_result.json`].
+
+**After remedy (A)** (sec. 13.7): the same dry-run on a copy of the 2026-10-03 relabel
+proof's `048/obj_cesium` (exported under EPSG:32753, relabelled EPSG:32653) places it at
+the site - anchor lon 133.949580, lat 5.672014 (E 383676.56 / N 627053.90 in EPSG:32653,
+inside the nav), 4.0 x 1.9 x 2.5 m over 1,740,295 vertices, `--no-geoid` so no grid was
+downloaded (the height only) [VERIFIED: FINDINGS 2026-10-03 [NA167 H2075]]. A relabelled
+mesh logs its `relabelled-hemisphere` provenance and carries it in `--plan-json`
+(`plan['relabel']`); a sidecar edited after its relabel refuses the publish
+(`publish_cesium.relabel_provenance`). The ion asset description is left as given -
+whether the asset should carry the provenance is an owner question.
 
 **Live-verified API facts** (OpenAPI spec `https://ion.cesium.com/openapi.yaml`;
 the `cesium.com/learn/ion/rest-api/` page is a JS shell that fetches empty,
@@ -1900,7 +2379,38 @@ activates only when its credential env var is present (`CESIUM_ION_TOKEN`,
 It resolves the cruise flight log itself and forwards it as the INDEPENDENT
 nav check on each mesh placement, and runs every Cesium publish with
 `--verify`. Results land in `<workspace>/publish_report.json`
-[VERIFIED-by-inspection: `publish_batch.py`].
+[VERIFIED-by-inspection: `publish_batch.py`]. Since 2026-10-02 it also takes `--crs`
+(default: from the zone-tagged flight log) and hands each Nira publish the georeferenced
+presets, the component's `las\` folder as `--pointcloud-dir` when it holds a file, the CRS
+and the flight log; a missing `las\` or CRS is a loud WARNING, because a Nira asset can
+never get a point cloud after its first upload [VERIFIED-by-inspection:
+`publish_batch.py::nira_export_args`].
+
+### 17.5 Unreal Engine (5.7.4)
+
+There is no Unreal publish step: the by-parts FBX of `ExportDeliverables.bat`
+(`ModelExportParamsFBX_Parts.xml`, type 2, zero rotation) **is** the Unreal profile. Unreal's
+OBJ importer converts neither axes nor units; its FBX importer converts both
+[INFERRED: plan 2026-10-02, from the UE source]. Measured on one import each of the whole
+textured `a_fbx_t2_r0/NA167_H2075_048.fbx` (3,480,635 triangles, 7 materials) and the
+untextured part `d_fbx_parts_t2/NA167_H2075_048_0000010.fbx` (4,546,975 triangles)
+[VERIFIED: FINDINGS 2026-10-02 "Unreal 5.7.4 imports a coordinate type 2 RealityScan FBX
+as Nanite"; `<NA167>/_run/ue_import_2026-10-02/ue_import_report.json`]:
+
+| Fact | Detail |
+|---|---|
+| Nanite | builds: 3,480,635 triangles -> 56,737 clusters in 9.7 s; 7 materials, one per texture page (Nanite allows **64 material slots** per mesh, `export_oracle.NANITE_MATERIAL_SLOTS`); normal maps auto-detected |
+| **Units are the trap** | the classic FBX importer leaves `convert_scene_unit` **off** by default and reads RealityScan's metres as centimetres: the mesh came in **100x small** (half-extent about 0.9 x 2.0 x 1.3 cm). With `static_mesh_import_data.convert_scene_unit = True` it is true size (half-extent about 94 x 198 x 126 cm: about 1.9 m north x 4.0 m east x 2.5 m up) |
+| Axes | with `convert_scene` (default on) Unreal X = north, Y = east, Z = up: RealityScan's ENU mapped into Unreal's left-handed frame, not mirrored |
+| Placement | the type 2 offset is only in the `.rsInfo` (sec. 13.5), so the actor goes at (N, E, Z) x 100 cm from a **local site origin** read from `<transformToModel>` - never raw UTM in centimetres (float precision) |
+| Headless import | 5.7 routes FBX through Interchange, and an Interchange import inside a commandlet asserts after the mesh is built; scripted imports set `Interchange.FeatureFlags.Import.FBX False`. Whether Interchange converts units by default is [OPEN] - check the size of the first asset imported through the GUI |
+| Triangle count | `get_num_triangles(0)` on a Nanite mesh reports the fallback mesh (~10,000), not the source |
+
+`python -m modules.export_oracle <fbx folder>` also reports per part the faces, material
+slots and texture pages read from the FBX itself (`unreal_readiness`), and flags a part over
+64 slots or over the 40 M-face guideline (`UNREAL_PART_FACE_GUIDELINE`); 16K pages cut the
+slot count about 4x against 8K [VERIFIED-by-inspection: `modules/export_oracle.py`;
+the 4x is arithmetic, not measured].
 
 ---
 
@@ -2225,18 +2735,25 @@ RealityScan.exe -load "F:\na156_h2024_v2\aligned\zone_1.rsproj" ^
   -calculateHighModel ^
   -closeHoles ^
   -cleanModel ^
-  -calculateTexture "%MD%\Texturing_MaxTextureCount4_16k.xml" ^
+  -calculateTexture "%MD%\Texturing_AdaptiveTexel_8k.xml" ^
   -renameSelectedModel "zone_1_High" ^
   -exportModel "zone_1_High" "F:\out\zone_1.obj" "%MD%\ModelExportParamsOBJ_NiraParts.xml" ^
   -save "F:\na156_h2024_v2\aligned\zone_1.rsproj" ^
   -quit
 ```
 
+(2026-10-02: the texture profile here was `Texturing_MaxTextureCount4_16k.xml`, deleted that
+day - sec. 9.2. `ModelExportParamsOBJ_NiraParts.xml` is now coordinate type 2, so the
+`.rsInfo` label is whatever CRS the project holds unless `-setProjectCoordinateSystem` /
+`-setOutputCoordinateSystem` pin it first, as `ExportDeliverables.bat` does - sec. 13.7;
+verify the result with `python -m modules.export_oracle`.)
+
 **The rename is deliberately last.** Naming the model right after
 `-calculateHighModel` and exporting that name at the end is the obvious ordering
 and it is wrong: any intervening step that creates a new model (Filter, Simplify,
 Smooth, Cut by Box — and possibly Close Holes / Clean Model, which the Help does
-not settle either way) leaves the *old* geometry under the old name, and
+not settle either way; the NA167 sweep logs say both create one, sec. 6.2
+[INFERRED]) leaves the *old* geometry under the old name, and
 `-exportModel` matches exactly (§5.3), so the export would silently ship the
 pre-cleaning mesh. Renaming the currently-selected model immediately before
 exporting it relies only on the documented "last created model is selected"
@@ -2276,6 +2793,7 @@ authoring it in PowerShell 5.1 with `Set-Content -Encoding utf8` writes a BOM
 and silently invalidates the first component.
 
 ```bat
+set RS_PROJECT_CRS=epsg:32604
 cmd /c modules\realityscan_interface\RS_CLI\Scripts\ExportDeliverables.bat ^
     "F:\na156_h2024_v2\final_assembly\assembly\H2024_Final_Assembly.rsproj" ^
     "F:\na156_h2024_v2\exports" ^
@@ -2284,11 +2802,15 @@ cmd /c modules\realityscan_interface\RS_CLI\Scripts\ExportDeliverables.bat ^
 set CESIUM_ION_TOKEN=<token with assets:write,assets:read>
 set NIRACLIENT_DIR=C:\tools\niraclient
 py -3.13 publish_batch.py --workspace F:\na156_h2024_v2 ^
-    --prefix "IN-401" --input-crs EPSG:32604
+    --prefix "IN-401" --crs epsg:32604 --dry-run
 ```
 
-Note the known defect in the PLY step (§13.7) before running the export
-unattended.
+Without `RS_PROJECT_CRS` (or `RS_ALLOW_UNPINNED_CRS=1` for a deliberately local campaign)
+the export refuses before the boot; the Python route is
+`modules/export_deliverables.py ... --crs epsg:32604` or `--flight-log <zone-tagged log>`.
+Exit `6` means the export oracle refused a folder (sec. 13.7). Run `publish_batch.py`
+with `--dry-run` first: every refusal of sec. 17.1 / 17.2 shows there without an upload
+[VERIFIED-by-inspection: `ExportDeliverables.bat`, `publish_batch.py` argument parser].
 
 ### 21.4 Probe: does `-exportReport` work headless?
 
@@ -2328,10 +2850,10 @@ Each with the cheapest probe that answers it.
 | 1 | Does `-exportReport` complete headless under delegation, and does it emit georeferencing status and reprojection residuals? (hardening cells **U7**, **U14** — U7 open since 2026-07-23) | The custom one-line CSV template in §21.4, delegated with a watchdog on the smoke fixture. Minutes. |
 | 2 | Is the `-selectLargeTrianglesRel 30` threshold right for this imagery? Never visually validated. | Run `[3/8]` at 15 / 30 / 60 on the 133-camera component and inspect the three results in the GUI. ~2 h total. |
 | 3 | Why does `-selectModel <tag>_HighPoly` return `2147942487` in every cleanup loop? The FINDINGS 2026-07-29 reading is that `[6/8]`'s second `-renameSelectedModel` consumed the name into `_HighPoly_Textured`, i.e. the loop is looking for a name that by then does not exist — which would make the code correct behaviour, not a defect. | Delegate `-selectModel <tag>_HighPoly` twice inside `[6/8]`: once immediately after the first rename, once after `-calculateTexture` + the second rename, comparing the errors marker each time. Seconds; also the input to the queued error-whitelist redesign. |
-| 4 | Does the shipped `ExportDeliverables.bat` PLY step abort, as §13.7 predicts? | Run it on the 133-camera component. ~2 min to the failure point. Fix by switching to `_HighPoly_Textured` or duplicating after `[1/8]`. |
+| 4 | ~~Does the shipped `ExportDeliverables.bat` PLY step abort, as sec. 13.7 predicts?~~ **RESOLVED 2026-09-02**: it aborted because no `-selectComponent` preceded `-selectModel`, not because `_HighPoly_Raw` was missing; fixed in the workflow (sec. 13.7) [FINDINGS 2026-09-02]. | - |
 | 5 | `ModelExportFormatVersion` — FBX format-version selector or params-file schema version? | Export an FBX from the GUI at `FBX201100` and again at `FBX202000`; diff the two params files. |
-| 6 | `MvsExportcoordinatesystemtype` ordinal → label mapping (`0`, `3` observed against four documented options). | Set each of Grid plane / Project Output / Shifted project output / Same as XMP in the GUI export dialog, export params, read the value. |
-| 7 | `MvsMeshExportNumberFormat` — decimal-precision count or the Decimal/Scientific/General enum? | Toggle the GUI Number format control and the `.ptx` Output Decimal Precision separately; diff. |
+| 6 | ~~`MvsExportcoordinatesystemtype` ordinal -> label mapping~~ **RESOLVED 2026-10-02**: `0` Grid plane, `1` Project output, `2` Shifted project output, `3` legacy Same as XMP, and what each writes is measured (sec. 13.5) [FINDINGS 2026-10-02 export-frame probe]. | - |
+| 7 | `MvsMeshExportNumberFormat` - decimal-precision count or the Decimal/Scientific/General enum? **What `2`, `3`, `5`, `6` WRITE is measured** (sec. 13.5: 6 decimals, 6 decimals, full double, exponent); the GUI label of each value, and what `0`, `1`, `4` write, remain open. | Toggle the GUI Number format control and the `.ptx` Output Decimal Precision separately; diff. |
 | 8 | `simplPreserveParts` ordinal → label mapping. Known: `2` is **not** "Create a singleton" (a model simplified under it exported as 4 parts). | Set the three Part merging options in the GUI Simplify tool, export params each time, diff. |
 | 9 | `mvsFltBorderDecimationStyle` and `mvsFltSmoothingType` ordinal mappings. | Same method as #8, in the Simplify and Smooth tools. |
 | 10 | `reprojectionTool_colorSampling=0` — is that "Nearest sampling"? If so the production preset uses the non-recommended sampler with supersampling at default. | Open the Reproject Texture tool, set Trilinear, export params, diff against `ReprojectionParams.xml`. Minutes; a quality issue on every delivered simplified texture if confirmed. |
@@ -2350,7 +2872,11 @@ Each with the cheapest probe that answers it.
 | 23 | Does classification (`-dtmClassify`) produce a usable ground/artificial split on ROV bathymetry, and which `modelType` fits a wreck on a seabed? | `-dtmClassify` on the 133-camera component; non-destructive (creates a new classification object). |
 | 24 | Is `-uploadToSketchfab` incompatible with `-disableOnlineCommunication`? | Run both in one command sequence and read the result code. |
 | 25 | Does `-importCache` (split GPU/CPU depth-map workflow) interact correctly with `RS_GPU_DEVICES` instance pinning? | Smoke fixture across two instances; ~10 min. |
-| 26 | **Does `<tag>_HighPoly_Raw` survive when step `[2/8]` is skipped?** The 2026-07-29 mechanism says the rename is what consumes the name, and `:try_filter` skips the rename on an empty selection — which would explain why H2023 PD6 kept the model and H2024's `cluster_4_a1_c0` did not (§5.4). Until settled, `HANDOFF.md` and the `GenerateModel.bat` docstring are both stating an unconditional claim that is at best conditional. | On any modelled component, read the `expected_select_*.txt` evidence files to see whether `[2/8]` fired, then `-selectModel <tag>_HighPoly_Raw` and compare. Seconds, no recomputation. |
+| 26 | **[Largely superseded: FINDINGS 2026-09-02 found `_HighPoly_Raw` in the project XML for every NA165 component, and NA167 holds it for all 61 - sec. 5.4. Read the project XML, not a `-selectModel` without the component selected.]** **Does `<tag>_HighPoly_Raw` survive when step `[2/8]` is skipped?** The 2026-07-29 mechanism says the rename is what consumes the name, and `:try_filter` skips the rename on an empty selection - which would explain why H2023 PD6 kept the model and H2024's `cluster_4_a1_c0` did not (sec. 5.4). Until settled, `HANDOFF.md` and the `GenerateModel.bat` docstring are both stating an unconditional claim that is at best conditional. | On any modelled component, read the `expected_select_*.txt` evidence files to see whether `[2/8]` fired, then `-selectModel <tag>_HighPoly_Raw` and compare. Seconds, no recomputation. |
 | 27 | `unwrapMinTexelSize` / `unwrapMaxTexelSize` are each documented **twice** with different types (0–5 enum for `AdaptiveTexelSize`, float for custom `FixedTexelSize`) — are they one setting whose parse depends on `unwrapStyle`, or two binary settings the Help's table merged? Writing metres where ordinals are expected would silently produce a wrong texel budget. | Set `unwrapStyle=AdaptiveTexelSize` in the GUI Unwrap tool, export the params, read what is written for both keys; repeat with `FixedTexelSize` + type `5`. Minutes. |
 | 28 | `mvsFltUnwrapTexSide` is one key, but the GUI Simplify tool exposes **custom minimal *and* maximal** texture resolution. Which key carries the second? (`mvsFltUnwrapMinTexSideCustom` / `mvsFltUnwrapMaxTexSideCustom` are binary strings.) | Set a custom resolution range in the Simplify tool, export params, diff against `Simplify50Per_Params.xml`. Minutes. |
 | 29 | Would `MvsGeometryMarginStyle=true` (drop marginal triangles at mesh time) beat the post-hoc `[2/8]` filter on runtime or quality? Never compared; the key appears in no repo file and in no settings evaluation. | One `-set "MvsGeometryMarginStyle=true"` + `-calculateHighModel` on the 133-camera component against its 40.1 min baseline, then compare against a `[2/8]`-filtered run. ~80 min. |
+| 30 | Does RealityScan's **FBX** writer honour `MvsMeshExportNormals=false` and the `_Normal_0` / `_Unwrap_0` layer keys switched off? Seen on OBJ only; every probe FBX had normals on and named no layer key, so `export_oracle` only WARNs on an FBX (`_OBSERVED_FORMATS`, `LAYER_OFF_OBSERVED`). | The first real `ExportDeliverables.bat` run with the Unreal profile, or one probe case: read the FBX `.rsInfo` echo and the texture files written. Minutes. |
+| 31 | What does a non-zero `MvsExportMove*` do to a type 1 or type 2 export? Every export on record echoes `settingsAnchor="0 0 0"`; the oracle refuses a non-zero one outright. | One type 2 probe case with a move of a few metres; compare its vertices and `<transformToModel>` with `a_obj_t2_r0`. Minutes. |
+| 32 | Does Unreal's Interchange FBX importer (the 5.7 GUI default) convert RealityScan's metres, or import 100x small like the classic importer with `convert_scene_unit` off (sec. 17.5)? | Import one FBX part through the editor GUI and read the asset's bounds. Minutes. |
+| 33 | Does 16K source texturing worsen the texturing stalls against 8K (the source stays 8K until it is known)? | One-component A/B, `Texturing_AdaptiveTexel_8k.xml` with `unwrapMaxTexResolution` 8192 vs 16384. Hours. |

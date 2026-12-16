@@ -39,6 +39,10 @@ corrections it produced are marked in place:
 - the enum-ordinal mapping is proven for `appProcessAction` only; the `unwrapStyle=1`
   example does **not** establish it (§1.4);
 - ten live `ifu*` flight-log accuracy keys were missing from the key census (§8.5, §14).
+- *(2026-10-02)* the `appConfig` record layout is decoded in full, the registry stores some
+  settings under names other than their `-set` names, and `-load` does not copy a project's
+  `appConfigN.dat` into the registry (sec. 1.6); the app pins moved into
+  `Metadata\AppSettingsPins.xml` and are applied on boot, reuse and attach (sec. 10.1).
 
 ---
 
@@ -181,11 +185,18 @@ replay followed directly by `call :run -align`); every production run since 2026
 call :run -addFolder "%input_dir%"
 ```
 
-The same pattern applies to the alignment settings replay: `AlignZone.bat` fires **28**
-`-set` commands back to back with no waits, then a single `:run -align`. 28 is exactly the
-`sfm`/`lis` subset of `AlignmentParams.xml`'s 35 entries (27 `sfm*` + 1 `lis*`); the other
-seven are the `s<NNN>l` ids the filter drops (§13.3).
-[VERIFIED-by-inspection: `AlignmentParams.xml` entry census]
+The same pattern applies to the alignment settings replay: `AlignZone.bat` fires **35**
+`-set` commands back to back with no waits, then a single `:run -align` - every entry of
+`AlignmentParams.xml` (27 `sfm*` + 1 `lis*` + the 7 `s<NNN>l` ids, sec. 4.4). Until
+2026-08-15 it fired 28, the `sfm`/`lis` subset; GrowZone.bat, CalibCellAlign.bat and
+AlignImagesFromFolder.bat fired those 28 until
+2026-10-03, when they took AlignZone's loop line for line (owner decision, "conservative
+accuracies"; sec. 13.3). NightGrow.bat, ported the same day, was then archived to
+`archive/legacy_scripts/` (FINDINGS 2026-10-03 [HARNESS]), and so were CalibCellAlign.bat
+and AlignImagesFromFolder.bat on 2026-10-04 with their only callers (FINDINGS 2026-10-04
+[HARNESS]): GrowZone.bat is the one port still shipped.
+[VERIFIED-by-inspection: `AlignmentParams.xml` entry census; the 35 proven under cmd for
+all five scripts, `testing/test_align_all_keys.py`]
 
 ### 1.4 Value encodings accepted
 
@@ -253,7 +264,10 @@ set "RS_CACHE_ARGS=-set "appCacheLocation=Custom" -set "appCacheCustomLocation=%
 |---|---|---|
 | Does a `-set` value survive `-newScene`? | Yes. The namespace is application-global, not per-scene. | [INFERRED from global storage + persistence across restarts; no cell isolated it] |
 | Does a `-set` value survive an instance restart? | **Yes.** `testing/MERGE_TEST_PLAN` §3 lists "swept `-set` keys are pinned in every cell (values persist across instance restarts)" as a standing contamination control, i.e. the persistence was treated as established and designed around. Corroborated independently below: the settings live in a **registry** blob, not in process memory. | [VERIFIED-as-control-in-force: testing/MERGE_TEST_PLAN §3, 2026-07-23 — no cell isolated persistence as its measured variable] + [VERIFIED: registry read, below] |
-| Where is the state stored? | `HKCU\Software\EpicGames.RealityScan\RealityScan\Workspace`, values `appConfig` (REG_BINARY, 33,325 bytes on this machine) and `appSharedConfig` (REG_BINARY, 158 bytes). **`appConfig` is a UTF-16LE key/value serialisation and the key names ARE readable** — decoding it yields `appCacheLocation`, `appQuitOnError`, `appProcessAction`, `appProcessActionTime`, `appProcessExecCmd`, `appCacheCustomLocation`, `appCacheImageMetadata`, `appQuitOnReset`, `s235l`/`s236l`/`s237l`/`s250`…, `ifCSopt`, `ifuuInh`, `ifuuInhEn`, `ifKmode`, `mvsFlt*`, `reprojectionTool_*`, `gpsLogFileFormat`, `csvFLSep`, and ~460 more tokens. `appSharedConfig` holds only `appVersion` / `appSubVersion` / `appMinorVersion` / `appBuildVersion`. | [UNDOCUMENTED: read-only registry read + UTF-16LE decode of the blob, this build] — **corrects an earlier claim in this document that the blobs were opaque** |
+| Where is the state stored? | `HKCU\Software\EpicGames.RealityScan\RealityScan\Workspace`, values `appConfig` (REG_BINARY, 33,325 bytes on this machine when first read; 53,928 bytes and 598 records on 2026-10-02 - see the layout row below) and `appSharedConfig` (REG_BINARY, 158 bytes). **`appConfig` is a UTF-16LE key/value serialisation and the key names ARE readable** - decoding it yields `appCacheLocation`, `appQuitOnError`, `appProcessAction`, `appProcessActionTime`, `appProcessExecCmd`, `appCacheCustomLocation`, `appCacheImageMetadata`, `appQuitOnReset`, `s235l`/`s236l`/`s237l`/`s250`..., `ifCSopt`, `ifuuInh`, `ifuuInhEn`, `ifKmode`, `mvsFlt*`, `reprojectionTool_*`, `gpsLogFileFormat`, `csvFLSep`, and ~460 more tokens. `appSharedConfig` holds only `appVersion` / `appSubVersion` / `appMinorVersion` / `appBuildVersion`. | [UNDOCUMENTED: read-only registry read + UTF-16LE decode of the blob, this build] - **corrects an earlier claim in this document that the blobs were opaque** |
+| **The blob's layout** (decoded 2026-10-02) | `appConfig` and `appSharedConfig` share one serialisation: a uint32 record count, then per record a uint16 name length (UTF-16 code units), the name in UTF-16LE, a uint32 value type and the value. Types: `1` int32, `2` uint32 (the hex-spelled keys), `3` one-byte bool, `4` float64, `5` uint16 length + UTF-16LE string, `7` uint64 (a mask); `6` never seen. This machine: `appConfig` 53,928 bytes, **598 records**, every one decoded and ending exactly at the last byte (212 int32, 186 string, 70 bool, 66 uint32, 63 float64, 1 uint64); `appSharedConfig` 158 bytes, 4 records named **`_appVersion`, `_appMinorVersion`, `_appSubVersion`, `_appBuildVersion`** (leading underscore - the "appVersion ..." spelling above was a loose decode). `lastRunVersion` is six int32, the first four the version (`2.2.0.119430`); `isCleanInstall` is `0` on a machine that has run RealityScan | [VERIFIED: read-only registry read through `modules/rs_preflight.py::read_workspace_value` / `_decode_records`, 2026-10-02; layout comment in that module; 53,986 bytes when the decoder was written the same day - the size moves with the strings stored] |
+| **The registry is not the `-set` namespace** | Some settings are stored under other names or as numbers: `-set appAutoSaveMode` is stored as **`autoSave`**, `appIncSubdirs` as **`AppIncSubdirs`**; `appProcessAction` is stored as its ordinal (`0` None, `1` PlaySound, `2` ExecuteProgram - Epic's own mapping); `appCacheLocation=Custom` is stored as **`3`**, which is NOT the Help's row order, so no other ordinal of that key is named. A reader that looks a `-set` name up verbatim finds nothing and must not conclude "default" | [VERIFIED: `modules/rs_preflight.py::REGISTRY_ALIASES`, measured against the live key 2026-10-02] |
+| **Does `-load` restore a project's own settings?** | **No.** A project folder stores an `appConfigN.dat` in the same serialisation (NA167's `appConfig0.dat`: 53,883 bytes, 601 records, including export-dialog state - `MvsExportcoordinatesystemtype=2`, `MvsExportIsGeoreferenced=0`, `MvsExportTransformationPreset=[[Default]]`). Fingerprinting the four Workspace values before boot, after boot, after `-load`, after 40 exports and after `-quit`: boot changed `appConfig` and `appSharedConfig`, quit changed `appConfig` - in settings the snapshot does not decode - and **`-load` changed nothing**; the registry blob was byte-identical to the project's `appConfig0.dat` at no stage. All 58 settings read by name stayed the same throughout, so these snapshots cannot show a restore of a setting that already matched | [VERIFIED: FINDINGS 2026-10-02 export-frame probe, `probe_report.md` table (f); the `.dat` decoded read-only with `rs_preflight`'s reader] |
 | How do I wipe it? | `-reset cfg` (settings), `-reset ui`, `-reset cfgui`, `-reset all` (clean-install equivalent). **Works only from a batch file and never with delegation.** | [OFFICIAL: appbasics/allcommands, tutorials/commandline_4] |
 | Do two concurrent instances share settings? | Unknown. Never exercised — multi-instance parallelism has never been run here. | [OPEN] |
 
@@ -293,6 +307,24 @@ interactive GUI session or another driver that changed them between runs would n
 corrected. [VERIFIED-by-code-reading: `startRealityScan.bat` lines 16–22]
 [INFERRED: the failure mode; never observed]
 
+**Closed 2026-10-02: the pins are a file, and every start path applies them.** The app-global
+pins now live in ONE list, `Metadata\AppSettingsPins.xml` - `appAutoSaveMode=false`,
+`appQuitOnError=false`, `appProcessActionTime=0`, `appProcessAction=ExecuteProgram`,
+`appIncSubdirs=true` - read by `modules/rs_preflight.py` (`read_pins`, `--pins --mode
+boot|reuse|attach`) and applied with one verified `-delegateTo ... -set` each: by
+`startRealityScan.bat` (`:applyPins`) after a boot **and on the reuse branch**, by
+`ModelToFinal.bat` when it attaches, and by
+`RealityScanCLI.run_attach_script` for any other attached script. `appProcessExecCmd` is
+deliberately NOT in the list (it carries the instance name; the boot line builds it), and
+the boot line keeps its four `-set` as the floor for a run with the gate bypassed. Because
+the pins persist into the next GUI session, a reused or attached instance gets them only
+under the default repair policy `auto`; `RS_PREFLIGHT_REPAIR=hybrid` or `refuse` keeps them
+off an instance that was already running, and the launcher logs every pin whose stored
+value differed [VERIFIED-by-inspection: `AppSettingsPins.xml` header,
+`startRealityScan.bat` `:applyPins`, `rs_preflight.pins_applied`,
+`realityscan_cli.apply_preflight_pins`]. Before every execution the preflight gate also
+reads what the registry stores for each pin (`pin-differs`; sec. 1.8).
+
 ### 1.7 When a key must be set, relative to the operation it affects
 
 | Key(s) | Must be set | Why | Source |
@@ -324,6 +356,7 @@ The only known read-back mechanisms:
 | Export all global settings | `-exportGlobalSettings settings.rcconfig` | Cheapest CLI oracle for "did my `-set` take?" — export, `-set`, export again, diff. **Not yet exercised in this repo.** [OPEN] |
 | Import all global settings | `-importGlobalSettings settings.rcconfig` | Round-trips the same file |
 | **Read the registry blob directly** | none — `HKCU\Software\EpicGames.RealityScan\RealityScan\Workspace` value `appConfig`, decoded UTF-16LE | Needs no running instance and no command. Verified readable this session (§1.6). Same caveat as the export: shows storage, not consumption |
+| **`rs_preflight.read_app_config()`** | `python -m modules.rs_preflight --check` (app-settings tier) | The decoder of the layout in sec. 1.6, `KEY_READ` only, through the alias map; returns ONLY the settings asked for by name (default: the five pins plus `appCacheLocation`) and refuses `eos*` / `lic*` names - the same key holds the account's sign-in state. A blob it cannot decode to the end yields what it read plus a `registry-partial` WARN, never a guess [VERIFIED-by-inspection: `modules/rs_preflight.py`] |
 | Per-panel export from the GUI | Settings panel → export to `.xml` | Produces the `<Configuration id="{GUID}">` files described in `09-xml-parameter-files.md`; this is how `AlignmentParams.xml` was produced |
 
 **Every read-back path answers a weaker question than you want.** Because the config layer
@@ -389,7 +422,12 @@ themselves live in the flat `appConfig` blob (§1.6).
 
 Whether every params-XML key is *also* accepted by `-set` is [OPEN] for the export/tool
 families. It is [VERIFIED] for the `sfm*`/`lis*` subset, because `AlignZone.bat` reads
-`AlignmentParams.xml` and replays each such row through `-set`:
+`AlignmentParams.xml` and replays each such row through `-set`. The loop below is the
+pre-2026-08-15 form, which applied ONLY that subset; every align script now runs
+AlignZone's every-key loop instead (a key must start with a letter, the value must not be
+empty, an `app*` key stops the run, zero settings applied stops the run - `AlignZone.bat`
+header and sec. 13.3), which also replays the seven `s<NNN>l` ids. That RealityScan takes
+an `s<NNN>l` id through `-set` into the slot sec. 4.4 names is [INFERRED], not shown:
 
 ```bat
 for /f usebackq^ tokens^=2^,4^ delims^=^" %%A in ("%AlignmentParams%") do (
@@ -597,9 +635,13 @@ GUI home: **ALIGNMENT tab → Registration → Settings**.
 [OFFICIAL: appbasics/alignsettings, tutorials/setkeyvaluetable]
 
 Production values below are from `RS_CLI/Metadata/AlignmentParams.xml`, which
-`AlignZone.bat`, `AlignImagesFromFolder.bat`, `GrowZone.bat`, `ProbeLockAlign.bat`,
-`ProbeSubsetAlign.bat` and `ProbeSubsetAlign2.bat` replay row-by-row through `-set`
-(filter: key must start with `sfm` or `lis`).
+`AlignZone.bat` and `GrowZone.bat` replay row-by-row through `-set`, EVERY entry (AlignZone
+since 2026-08-15, GrowZone since 2026-10-03; `CalibCellAlign.bat` and
+`AlignImagesFromFolder.bat` did too from 2026-10-03 until they were archived on 2026-10-04).
+Before that the replay kept only keys
+starting `sfm` or `lis`, as the archived `ProbeLockAlign.bat`, `ProbeSubsetAlign.bat` and
+`ProbeSubsetAlign2.bat` still do (the archived `NightGrow.bat`, `CalibCellAlign.bat` and
+`AlignImagesFromFolder.bat` carry the full loop).
 
 ### 4.1 Documented keys (29)
 
@@ -607,24 +649,24 @@ Production values below are from `RS_CLI/Metadata/AlignmentParams.xml`, which
 |---|---|---|---|---|---|
 | `sfmFeatureDetectionQuality` | enum | `High` | `High` `Normal` | **Feature detection quality** — High improves detection at the cost of time and RAM | `RealityScan.FeatureDetector.RSa1` — **not a documented value**, see §13.2 |
 | `sfmMaxFeaturesPerMpx` | int | `10000` | positive int | **Max features per mpx** — "Using more features may slow processing but can result in less components" | `0x36b0` (14000) |
-| `sfmMaxFeaturesPerImage` | int | `40000` | positive int | **Max features per image** | `0xc350` (50000) |
+| `sfmMaxFeaturesPerImage` | int | `40000` | positive int | **Max features per image** | `0x61a8` (25000) since 2026-08-16 (commit `173a516`; `0xc350` = 50000 before) |
 | `sfmImagesOverlap` | enum | `Medium` | `Low` `Medium` `High` | **Images' overlap** — breadth of the candidate-pair search. Epic: set Low below 20% overlap; >60% is best quality | `Medium` (raised from legacy `Low`); `High` is merge-ladder rung 3 and **that rung is judged not defensible**, see §10.4 |
 | `sfmImageDownscaleFactor` | int | `1` | `1`,`2`,`4`,… | **Image downscale factor** before feature detection; 1 = full resolution | `1` |
 | `sfmMaxFeatureReprojectionError` | float | `2.0` | Epic recommends ≤ `3` px | **Max feature reprojection error** — internal precision during alignment | `1.29999995` |
 | `sfmEnableCameraPrior` | bool | `true` | `true` `false` | **Use camera priors for georeferencing** — Epic: "prior positions for the images are used in the alignment process and for georeferencing the scene". (This repo's settings evaluation restates that as "participate **inside** the bundle adjustment"; that stronger reading is repo prose, not Help text — [INFERRED]) | `true`, always |
-| `sfmCameraPriorAccuracyX` | float | `10.0` | ≥ 0 | **Position X accuracy** — the range within which a solved position counts as equal to the prior | **never applied**, see §13.3 |
-| `sfmCameraPriorAccuracyY` | float | `10.0` | ≥ 0 | **Position Y accuracy** | **never applied**, §13.3 |
-| `sfmCameraPriorAccuracyZ` | float | `20.0` | ≥ 0 | **Position Z accuracy** | **never applied**, §13.3 |
+| `sfmCameraPriorAccuracyX` | float | `10.0` | ≥ 0 | **Position X accuracy** — the range within which a solved position counts as equal to the prior | `10.0` as `s235l` (slot [INFERRED], sec. 4.4; was `5.0` until 2026-10-03); applied since 2026-08-15 / 2026-10-03, sec. 13.3 |
+| `sfmCameraPriorAccuracyY` | float | `10.0` | ≥ 0 | **Position Y accuracy** | `10.0` as `s236l` (was `5.0`), sec. 4.4 / 13.3 |
+| `sfmCameraPriorAccuracyZ` | float | `20.0` | ≥ 0 | **Position Z accuracy** | `20.0` as `s237l` (was `0.5`), sec. 4.4 / 13.3 |
 | `sfmCameraPriorWeight` | float | `1.0` | ≥ 0 | **Position prior hardness** — higher pulls solved positions harder to the priors, and "may change the visual connections between cameras" | `10.0` |
-| `sfmCameraPriorAccuracyYaw` | float | `10.0` | ≥ 0 | **Yaw accuracy** | `10.0` |
-| `sfmCameraPriorAccuracyPitch` | float | `10.0` | ≥ 0 | **Pitch accuracy** | `10.0` |
-| `sfmCameraPriorAccuracyRoll` | float | `10.0` | ≥ 0 | **Roll accuracy** | `10.0` |
+| `sfmCameraPriorAccuracyYaw` | float | `10.0` | ≥ 0 | **Yaw accuracy** | `15.0` (was `10.0` until 2026-10-03, sec. 4.4) |
+| `sfmCameraPriorAccuracyPitch` | float | `10.0` | ≥ 0 | **Pitch accuracy** | `30.0` (was `10.0`, sec. 4.4) |
+| `sfmCameraPriorAccuracyRoll` | float | `10.0` | ≥ 0 | **Roll accuracy** | `15.0` (was `10.0`, sec. 4.4) |
 | `sfmCameraPriorWeightOrientation` | float | `1.0` | ≥ 0 | **Orientation prior hardness** | `10.0` |
 | `sfmControPointImageMeasAccuracy` *(Epic's typo: no `l` in "Control")* | float | `2.0` | ≥ 0 | **Image measurement accuracy [px]** for control points | `4.0` |
-| `sfmControlPointXAccuracy` | float | `0.05` | ≥ 0 | **Control point position X accuracy** | **never applied**, §13.3 |
-| `sfmControlPointYAccuracy` | float | `0.05` | ≥ 0 | **Control point position Y accuracy** | **never applied**, §13.3 |
-| `sfmControlPointZAccuracy` | float | `0.10` | ≥ 0 | **Control point position Z accuracy** | **never applied**, §13.3 |
-| `sfmDefinedDistanceAccuracy` | float | `0.10` | ≥ 0 | **Defined distance accuracy** (scale constraint) | **never applied**, §13.3 |
+| `sfmControlPointXAccuracy` | float | `0.05` | ≥ 0 | **Control point position X accuracy** | `0.05` as `s251l`, sec. 4.4 / 13.3 |
+| `sfmControlPointYAccuracy` | float | `0.05` | ≥ 0 | **Control point position Y accuracy** | `0.05` as `s252l`, sec. 4.4 / 13.3 |
+| `sfmControlPointZAccuracy` | float | `0.10` | ≥ 0 | **Control point position Z accuracy** | `0.1` as `s253l`, sec. 4.4 / 13.3 |
+| `sfmDefinedDistanceAccuracy` | float | `0.10` | ≥ 0 | **Defined distance accuracy** (scale constraint) | `0.1` as `s254l` (was `0.001`), sec. 4.4 / 13.3 |
 | `sfmImagesOverlapDraftMode` | enum | `Medium` | `Low` `Medium` `High` | **Draft → Image overlap** | `Medium` (draft path unused) |
 | `sfmImageDownscaleFactorDraftMode` | integer | `2` | `1`,`2`,`4`,… | **Draft → Image downscale factor** | `2` |
 | `sfmFinalModelOptimizationDraftMode` | bool | `false` | `true` `false` | **Draft → Final model optimization** (final bundle adjustment) | `false` |
@@ -708,23 +750,42 @@ instead of their documented key names. `AlignmentParams.xml` carries seven:
 
 | Id | Value in the repo file | Slot it occupies | RealityScan default for that slot |
 |---|---|---|---|
-| `s235l` | `5.0` | camera prior **X** accuracy | `10.0` |
-| `s236l` | `5.0` | camera prior **Y** accuracy | `10.0` |
-| `s237l` | `0.5` | camera prior **Z** accuracy | `20.0` |
+| `s235l` | `10.0` (was `5.0`) | camera prior **X** accuracy | `10.0` |
+| `s236l` | `10.0` (was `5.0`) | camera prior **Y** accuracy | `10.0` |
+| `s237l` | `20.0` (was `0.5`) | camera prior **Z** accuracy | `20.0` |
 | `s251l` | `0.05` | control point **X** accuracy | `0.05` |
 | `s252l` | `0.05` | control point **Y** accuracy | `0.05` |
 | `s253l` | `0.1` | control point **Z** accuracy | `0.10` |
-| `s254l` | `0.001` | defined distance accuracy | `0.10` |
+| `s254l` | `0.1` (was `0.001`) | defined distance accuracy | `0.10` |
 
 [UNDOCUMENTED: no Help coverage; known only from the exported XML and binary strings]
 [INFERRED: the slot mapping, from slot order and default magnitudes]
 
-Because every repo workflow filters the replay to keys beginning `sfm`/`lis`, **these
-seven rows are silently dropped and the intended accuracies have never been applied in
-production**. Full analysis in §13.3.
+**Every align script replays these seven rows** through `-set`: AlignZone.bat since
+2026-08-15, GrowZone.bat since 2026-10-03 (as did CalibCellAlign.bat and
+AlignImagesFromFolder.bat until they were archived, 2026-10-04). Before that a replay filter that kept only keys
+beginning `sfm`/`lis` dropped them silently, and those aligns took the accuracies from
+whatever the instance held. Whether `-set "s237l=20.0"` reaches the slot this table names is
+the [INFERRED] mapping above, not a measurement. Full analysis in sec. 13.3.
 
 Cheapest probe to settle the mapping: `-set "sfmCameraPriorAccuracyZ=99"`, re-export the
 Alignment Settings panel from the GUI, and read which entry became `99`.
+
+**Owner policy (2026-10-03), in reply to "Port AlignZone's loop?": "We always want to err
+on the side of conservative for accuracies with RealityScan; recommendation accepted."**
+Every align applies the accuracies the params file names, these seven included, never an
+instance's leftovers. **The direction, ruled by the owner the same day ("Should I loosen
+the prior accuracies? Yes"; HANDOFF 2026-10-03 decision 2): a stated accuracy is never
+TIGHTER than the evidence supports or an owner decision.** Each global accuracy is now the
+larger of RealityScan's default for its slot (the right-hand column) and the loosest
+per-image accuracy the flight-log writers state for it: camera prior X/Y/Z 10 / 10 / 20 m
+(were 5 / 5 / 0.5; the writers state 10 / 10 / 1.0, which stay in force for every row that
+states them), yaw / pitch / roll 15 / 30 / 15 deg (were 10; sec. 4.1), `s254l` 0.1 (was
+0.001); the control-point rows were already the defaults. Each value carries its reason in
+an XML comment above its row, pinned by `testing/test_alignment_accuracies.py`. Why Z is the
+20 m default and not the writers' 1.0 m, the evidence table and the two [INFERRED] limits
+(slot mapping, per-image precedence): `07-alignment.md` sec. 3.2. [VERIFIED-as-decision:
+FINDINGS 2026-10-03, owner decisions; prior accuracies loosened]
 
 ---
 
@@ -888,7 +949,7 @@ This repo sets none of these globally; it passes the equivalent values as params
 | `unwrapGutter` | int | `2` | positive int | **Default unwrap parameters → Gutter** (texel padding) | `2` in the MaxTexturesCount presets, `10` in the FixedTexelSize presets |
 | `unwrapMinTexResolution` | enum | `512` | `512` `1024` `2048` `4096` `8192` `16384` | **Minimal texture resolution** | `512` in `Unwrapping_Simplified*.xml` |
 | `unwrapMaxTexResolution` | enum | `8192` | `512` `1024` `2048` `4096` `8192` `16384` | **Maximal texture resolution** | `8192` or `16384` per preset |
-| `unwrapLargeTriangleRemovalThr` | int | `10` | positive int | **Large triangle removal threshold** | `10` / `400` / `1000` per preset |
+| `unwrapLargeTriangleRemovalThr` | int | `10` | positive int | **Large triangle removal threshold** | `10` / `238` / `400` / `1000` per preset. The production recipe's `238` (high-poly texture presets) and `400` (deliverable and fallback unwraps) are the owner's GUI values, kept at the owner sign-off of 2026-10-03; Nira's `250` was declined [VERIFIED-as-decision: FINDINGS 2026-10-03, owner decisions] |
 | `unwrapStyle` | enum | `MaxTexturesCount` | `MaxTexturesCount` `FixedTexelSize` `AdaptiveTexelSize` (row order; ordinals accepted but the mapping is **not** established — see §1.4) | **Style** — Epic's own example uses an ordinal: `-set "unwrapStyle=1"` | `MaxTexturesCount` or `FixedTexelSize` (name form, in every repo preset) |
 | `unwrapMaximalTexCount` | int | `1` | positive int | **Maximal textures' count**; relevant when `unwrapStyle=MaxTexturesCount` | `1`, `2` or `4` per preset |
 | `unwrapFixedTexelSizeType` | enum | `0` | `0` Optimal · `1` 2× optimal (50% quality) · `2` 4× (25%) · `3` 10× (10%) · `4` 100× (1%) · `5` Custom | **Texel size**; relevant when `unwrapStyle=FixedTexelSize` | `0` or `1` |
@@ -1121,9 +1182,10 @@ Import Trajectory dialog's accuracy block does have live keys — all present **
 
 [UNDOCUMENTED: binary strings + `appConfig` registry blob, this session]
 [INFERRED: every role above, from the names and from the dialog layout — none probed]
-This matters because §13.3 shows the *global* `sfmCameraPriorAccuracy*` keys are also never
-applied here: if neither the global keys nor the import-time `ifu*` keys are set, the priors
-carry RealityScan's defaults end to end.
+This mattered because sec. 13.3 showed the *global* `sfmCameraPriorAccuracy*` keys were also never
+applied by the filtered loops: with neither the global keys nor the import-time `ifu*` keys
+set, the priors carried whatever the instance held. Since 2026-10-03 every align applies the
+globals, at RealityScan's defaults or looser (sec. 4.4); the `ifu*` keys are still unset.
 
 Binary-only siblings [UNDOCUMENTED]: `gpsLogFileName`, `gpsLogFolder`, `gpsLogCustomFormat`,
 `gpsLogCameraAxes`, `gpsLogMount`, `gpsLogEulerAnglesOrderYPR`, `gpsLogEulerAnglesOrderOPK`,
@@ -1141,9 +1203,16 @@ Other CSV import families [UNDOCUMENTED: binary]: `csvGCSep` / `csvGCIgn` (groun
 Exported: `ModelExportParams.xml`, `ModelExportParamsObj.xml`,
 `ModelExportParamsFBX_U1V1.xml`, `…FBX_U1V1_material.xml`, `…FBX_UV.xml`, `…FBX_UDIM.xml`,
 `…FBX_UDIM_material.xml`, `…FBX_Parts.xml`, `ModelExportParamsGLB.xml`,
-`ModelExportParamsOBJ_NiraParts.xml`, `ModelExportParamsPLY_DensePoints.xml`.
+`ModelExportParamsOBJ_NiraParts.xml`, `ModelExportParamsPLY_DensePoints.xml`. Added
+2026-10-02: `...LAS_ProjectOutput.xml`, `...Obj_MetricShifted.xml`, `...Local_OBJ_Parts.xml`,
+`...Local_FBX_Parts.xml`, `...Local_PLY_DensePoints.xml` (and `...Obj_Metric.xml` is listed in
+`10-reconstruction-texturing-export.md` sec. 13.6, which carries every preset's values). The
+complete key set of the OBJ export dialog is the owner's GUI export,
+`Metadata/_gui_reference/export_OBJ.xml` - 49 keys (`09-xml-parameter-files.md` sec. 4.4).
 
-Structural rules observed across all ten files [VERIFIED-by-inspection]:
+Structural rules observed across all eleven files listed first above (2026-08-04; "ten" stood
+here until 2026-10-02), and re-checked on all seventeen of 2026-10-02 [VERIFIED-by-inspection:
+`RS_CLI/Metadata/ModelExportParams*.xml`]:
 
 - `ModelExportFormatVersion` (`0` or `13`) is the schema version of the rest of the file.
 - Per-texture-layer keys carry a **layer suffix**: `MvsMeshExportTexturing_Color8_0`,
@@ -1158,7 +1227,7 @@ Structural rules observed across all ten files [VERIFIED-by-inspection]:
 
 | Key | Type | Observed values | Meaning |
 |---|---|---|---|
-| `MvsExportcoordinatesystemtype` | int | `0`, `3` | export CRS mode |
+| `MvsExportcoordinatesystemtype` | int | `0`, `1`, `2`, `3` | export CRS mode: `0` Grid plane (local scene frame), `1` Project output (full CRS coordinates in the file), `2` Shifted project output (centred; the per-component offset in the `.rsInfo`), `3` legacy Same as XMP (ECEF, stale label) [VERIFIED: FINDINGS 2026-10-02 export-frame probe, 2026-09-01; `10-reconstruction-texturing-export.md` sec. 13.5]. The project file stores the dialog's last value too (NA167 `appConfig0.dat`: `2`, sec. 1.6) |
 | `MvsExportIsGeoreferenced` | bool | `0x1`, `1.0` | export in world coordinates |
 | `MvsExportIsModelCoordinates` | bool | `0` | export in model-local coordinates |
 | `MvsExportScaleX/Y/Z` | float | `1.0`, `10.0`, `100.0` | export scale (100 = metres → centimetres for Unreal) |
@@ -1175,14 +1244,15 @@ Structural rules observed across all ten files [VERIFIED-by-inspection]:
 | `MvsMeshExportTexAlpha` | bool | `false`, `0` | alpha channel in textures |
 | `MvsMeshExportTexImgFormat[_<layer>]` | string | `jpg`, `png`, `jpeg` | texture image format |
 | `MvsMeshExportTexPixFormat[_<layer>]` | string | `24bppBGR`, `32bppBGRA` | texture pixel format |
-| `MvsMeshExportTileType` | int | `0` single, `1` UV, `2` UDIM | UV tiling scheme |
+| `MvsMeshExportTileType` | int | `0` single, `1` UV, `2` UDIM | UV tiling scheme. **`0` is `_u1_v1` naming, not "single"** - the single-file switch is `MvsMeshExportTexOneFile` (`10-...` sec. 13.5). `2` writes `<stem>_diffuse.1001.jpg`, `0` writes `<stem>_u1_v1_diffuse.*`, each echoed as `tileType` [VERIFIED: FINDINGS 2026-10-02 probe] |
 | `MvsMeshExportByParts` | int | `0`, `1` | split export by model parts |
 | `MvsMeshExportMaterials` | bool | `true`, `false` | write materials |
 | `MvsMeshExportEmbeddTxrs` *(sic)* | bool | `true` (GLB), `false` | embed textures in the container |
 | `MvsMeshExportCameras` | bool/int | `false`, `0` | export camera objects |
 | `MvsMeshExportCamerasAsModelPart` | bool | `false` | cameras as a model part |
 | `MvsMeshExportInfoFile` | bool | `true` | write the sidecar info file |
-| `MvsMeshExportNumberFormat` | int | `5` (OBJ) | numeric precision format |
+| `MvsMeshExportNumberFormat` | int | `2`, `3`, `5`, `6` (OBJ only) | numeric format of an ASCII export: `2` and `3` write 6 decimals, `5` full double precision, `6` exponent notation; echoed as `numberAsciiFormatting` [VERIFIED: FINDINGS 2026-10-02 probe, cases `c_obj_*`]. `2` is the owner's GUI value and the deliverable profiles', accepted as Nira's "Decimal 6 (trimmed)" at the owner sign-off of 2026-10-03 (`10-...` sec. 13.6) |
+| `MvsMeshExportTexturing_Color8_0` / `_Normal_0` / `_Unwrap_0` | bool | `-1`, `true`, `false` | write the colour / normal-map / unwrap-page layer; echoed as `<LayerN type="1">` / `"2"` / `"5"`. Off writes no pages (seen on OBJ) [VERIFIED: FINDINGS 2026-10-02 probe, cases `e_obj_layers_*`] |
 | `MvsMeshExportFileTypeSelectionDisplay` | int | `0` | dialog state |
 
 Binary-only export siblings [UNDOCUMENTED]: `MvsExportFileType`, `MvsExportAtlasDownscale`,
@@ -1446,6 +1516,23 @@ set "RS_CACHE_ARGS=-set "appCacheLocation=Custom" -set "appCacheCustomLocation=%
 
 [VERIFIED: `startRealityScan.bat` + FINDINGS 2026-07-21 / 2026-07-25 / 2026-07-26]
 
+**Since 2026-10-02 the boot line is the floor, not the list.** After the instance answers
+`-getStatus`, `startRealityScan.bat` runs `:applyPins boot`, which asks
+`python -m modules.rs_preflight --pins --mode boot` for the list in
+`Metadata\AppSettingsPins.xml` (one `key=value` per line) and delegates each as its own
+`-set` with the `:run` double wait and an errors-file check, so a pin RealityScan refuses is
+reported by name. The list is the four above **plus `appIncSubdirs=true`** (sec. 10.2), and
+it is applied on the **reuse** branch and on attach as well (sec. 1.6). A boot that lists no
+pins, or a `--pins` that fails, stops the workflow and quits the instance it just booted
+[VERIFIED-by-inspection: `startRealityScan.bat` `:applyPins`, `:pinsEmptyOnBoot`,
+`:pinsFailedBoot`]. Before the boot the preflight gate (`SetVariables.bat`) compares each pin
+with the value the registry stores (`pin-differs`): FIXABLE whenever the launcher applies the
+pins - every boot, and reuse or attach under `auto` - otherwise a WARN under `hybrid` and a
+BLOCK under `refuse`. The pins are never written into the registry directly, only through
+`-set` [VERIFIED-by-inspection: `rs_preflight._tier_app_settings`, `pins_applied`].
+`appProcessExecCmd` must never be in the list: it carries the instance name, and
+`rs_preflight.read_pins` refuses the file if it appears (`FORBIDDEN_PINS`).
+
 ### 10.2 Before every `-addFolder`
 
 ```bat
@@ -1453,26 +1540,29 @@ set "RS_CACHE_ARGS=-set "appCacheLocation=Custom" -set "appCacheCustomLocation=%
 call :run -addFolder "%input_dir%"
 ```
 
-Present in `AlignZone.bat` (line 72), `AlignImagesFromFolder.bat` (line 133) and the
-legacy `archive/legacy_scripts/AlignZonesSequentially.bat` (line 108). Rationale in §13.1.
+Present in `AlignZone.bat` (line 72) and the legacy
+`archive/legacy_scripts/AlignZonesSequentially.bat` (line 108); also in
+`AlignImagesFromFolder.bat` (line 133 as of 2026-08-04), archived to `archive/legacy_scripts/`
+on 2026-10-04. Rationale in §13.1.
 
 ### 10.3 Before every `-align`
 
-Replayed row-by-row from `RS_CLI/Metadata/AlignmentParams.xml` (filter `sfm`/`lis`) by
-`AlignZone.bat`, `AlignImagesFromFolder.bat`, `GrowZone.bat`, `ProbeLockAlign.bat`,
-`ProbeSubsetAlign.bat`, `ProbeSubsetAlign2.bat`.
+Replayed row-by-row from `RS_CLI/Metadata/AlignmentParams.xml`, every entry, by
+`AlignZone.bat` and `GrowZone.bat` (and, until they were archived on 2026-10-04,
+`CalibCellAlign.bat` and `AlignImagesFromFolder.bat`; sec. 4; the `sfm`/`lis` filter survives
+only in the archived `ProbeLockAlign.bat` / `ProbeSubsetAlign*.bat`).
 
 | Key | Value | Rationale |
 |---|---|---|
 | `sfmEnableCameraPrior` | `true` | The GUI's "use camera priors for georeferencing"; required for georeferenced components |
 | `sfmCameraPriorWeight` | `10.0` | Proven on this data class (NA167 zone_13, 93.4%); documented fallback `1.0` if a zone under-registers — never exercised |
 | `sfmCameraPriorWeightOrientation` | `10.0` | Same |
-| `sfmCameraPriorAccuracyYaw` / `Pitch` / `Roll` | `10.0` each | Defaults retained explicitly |
+| `sfmCameraPriorAccuracyYaw` / `Pitch` / `Roll` | `15.0` / `30.0` / `15.0` | Never tighter than any per-image row the writers state (yaw/roll 15, pitch up to 30) nor than the 10.0 defaults; were `10.0` each until 2026-10-03 (owner ruling, sec. 4.4) |
 | `sfmControPointImageMeasAccuracy` | `4.0` | Loosened from the `2.0` default |
 | `sfmDistortionModel` | `Division` | NA167 fisheye-through-dome legacy; the documented target for a rectilinear rig is `Brown3`. §13.5 makes the choice consequential |
 | `sfmDetectorSensitivity` | `Ultra` | Weak underwater texture; the CLAHE A/B was validated at this setting |
 | `sfmMaxFeaturesPerMpx` | `0x36b0` (14000) | More features ⇒ fewer components on low-texture seabed |
-| `sfmMaxFeaturesPerImage` | `0xc350` (50000) | Same |
+| `sfmMaxFeaturesPerImage` | `0x61a8` (25000) | Same; since 2026-08-16 (commit `173a516`; `0xc350` = 50000 before) |
 | `sfmPreselectorFeatures` | `0x4e20` (20000) | Epic: ¼–½ of detected |
 | `sfmMaxFeatureReprojectionError` | `1.29999995` | Tightened from `2.0`; Epic caps the recommendation at `3` |
 | `sfmImagesOverlap` | `Medium` | Raised from legacy `Low`: 2–3 s frame spacing, interleaved cameras, track revisits need the broader pair search for loop closures |
@@ -1490,7 +1580,7 @@ Replayed row-by-row from `RS_CLI/Metadata/AlignmentParams.xml` (filter `sfm`/`li
 | `sfmImageDownscaleFactorDraftMode` | `2` | Same |
 | `sfmFinalModelOptimizationDraftMode` | `false` | Same |
 | `lisPreferImagesAsFeatureSource` | `false` | No LiDAR in this pipeline; pinned rather than defaulted |
-| `s235l`/`s236l`/`s237l`, `s251l`..`s254l` | `5.0`/`5.0`/`0.5`, `0.05`/`0.05`/`0.1`/`0.001` | **Filtered out by the `sfm`/`lis` prefix test and never applied** — §13.3 |
+| `s235l`/`s236l`/`s237l`, `s251l`..`s254l` | `10.0`/`10.0`/`20.0`, `0.05`/`0.05`/`0.1`/`0.1` | Camera-prior X/Y/Z, control-point X/Y/Z, defined-distance accuracy (slots [INFERRED], sec. 4.4). Dropped by the old `sfm`/`lis` prefix test; applied by every align script since 2026-10-03 (AlignZone since 2026-08-15). RealityScan's defaults since the owner's 2026-10-03 ruling (were `5.0`/`5.0`/`0.5` and `s254l` `0.001`, tighter than the defaults and than the writers' per-image 10 / 10 / 1.0 m) - sec. 4.4, `07-alignment.md` sec. 3.2 |
 
 [VERIFIED-by-inspection: `AlignmentParams.xml`; rationale from
 docs/settings-evaluation-2026-07 §4 unless noted]
@@ -1569,12 +1659,23 @@ Everything else in this document is optional; these have a recorded failure behi
 -set "PrecomputeDepthmaps=false"
 ```
 
-The three `sfmCameraPriorAccuracy*` position keys are in this list precisely because the
-existing pipeline **omits** them by accident — see §13.3.
+The three `sfmCameraPriorAccuracy*` position keys are in this list because the pipeline
+**omitted** them by accident until 2026-10-03 - see sec. 13.3; they ship as `s235l`-`s237l`
+now (sec. 4.4).
 
 ### 10.6 Families this repo never touches
 
-`mvs*` reconstruction (mesh runs on instance defaults — a standing gap, not a decision),
+`mvs*` reconstruction (mesh runs on instance defaults - a standing gap, not a decision;
+*since 2026-10-02 the mechanism to close it exists*: `GenerateModel.bat` (and
+`ComputeModel.bat` / `AlignImagesFromFolder.bat` until they were archived on 2026-10-06 /
+2026-10-04) applies
+every entry of `Metadata\ReconstructionParams.xml`
+with `-set` before `-calculateHighModel` (`:applyReconstruction`, the `AlignZone.bat` loop
+shape; an `app*` key in it stops the workflow), but the file is the owner's GUI export of the
+Reconstruction panel and does not exist yet - until it does those workflows say so and
+reconstruct on whatever the instance holds, and the gate WARNs
+`reconstruction-params-missing` [VERIFIED-by-inspection: `SetVariables.bat`
+`ReconstructionParams`; `rs_preflight._tier_reconstruction`]),
 `txt*` / `col*` / `ImageLayerFor*` coloring and texturing globals, `ortho*`, `lod*`,
 `classification*`, snapshot / flyover, `colmap*`, and `-preset` entirely.
 
@@ -1751,6 +1852,23 @@ observed, and how.
   `RealityScan.*` (CONTRIBUTING.md hard rule).
 
 ### 13.3 Camera-prior and control-point accuracies are configured but never shipped
+
+**Status 2026-10-03: the replay defect below is fixed; the analysis is kept as the
+record.** `AlignZone.bat` has replayed every entry, the seven `s<NNN>l` ids included, since
+2026-08-15 (FINDINGS `[NA168] 2026-08-15`, settings contract); GrowZone.bat (and
+CalibCellAlign.bat and AlignImagesFromFolder.bat, archived 2026-10-04) carry
+the same loop line for line since 2026-10-03 (owner decision: "We always want to err on the
+side of conservative for accuracies with RealityScan"), proven under cmd to send the same
+35 `-set` pairs as AlignZone over the shipped file [VERIFIED: `testing/test_align_all_keys.py`;
+FINDINGS 2026-10-03, align keys]. So "never applied" and "every run used RealityScan's
+defaults" below describe the filtered loop - and even then the dropped keys kept whatever
+the INSTANCE held, which is not shown to be the default. What remains open: whether `-set`
+of an `s<NNN>l` id reaches the slot sec. 4.4 names (the `sfmCameraPriorAccuracyZ=99` probe
+there settles it), whether the flight log's per-image accuracies take precedence over these
+global keys (`07-alignment.md` sec. 2.6, 6.2). The tight camera-prior values (5 / 5 / 0.5 m)
+and `s254l` 0.001 were loosened to RealityScan's defaults on 2026-10-03, the owner's ruling
+that "conservative" means a larger value (sec. 4.4; `07-alignment.md` sec. 3.2). The "Fix" below (documented `sfm*` names in place of
+the ids) was not taken: the file stays the owner's GUI export.
 
 The Help documents `sfmCameraPriorAccuracyX/Y/Z`, `sfmControlPointXAccuracy/Y/Z` and
 `sfmDefinedDistanceAccuracy` as `-set` keys, and all **seven** exist in the 2.2 binary
@@ -2755,15 +2873,15 @@ by value.
 | 6 | What exactly does RealityScan's `Finalizing N` log line count? (It disagreed with a "successful, zero-loss" merge — 8 disjoint objects) | Construct a scene with a known component count, merge, read the line |
 | 7 | Which detector id corresponds to Help's `High` and which to `Normal`? Only `RealityScan.FeatureDetector.RSa1` and `…TB` are in the UTF-16LE settings pool, but **eight** detector ids exist in the binary (§13.2) — so "there are only two to choose from" is itself unproven | Toggle the GUI dropdown, re-export the Alignment panel, read the value; then try `-set "sfmFeatureDetectionQuality=High"` and re-export to see whether the name form is accepted at all |
 | 8 | Do the `s<NNN>l` ids really occupy the camera-prior / control-point accuracy slots? | `-set "sfmCameraPriorAccuracyZ=99"`, re-export the panel, see which entry became `99` |
-| 9 | Does applying the *intended* accuracies (5.0 / 5.0 / 0.5 m) change registration, now that §13.3 shows they never shipped? | Add the three `-set "sfmCameraPriorAccuracy{X,Y,Z}=…"` lines and re-run one zone (~70 min) against the recorded baseline |
+| 9 | Does the value of the global camera-prior accuracies change registration at all, for images whose flight-log rows carry their own accuracies (the per-image precedence, `07-alignment.md` sec. 2.6)? Since 2026-10-03 the file holds RealityScan's defaults (10 / 10 / 20 m; sec. 4.4) | Re-run one zone (~70 min) with the globals at a deliberately different value and the same flight log, against the recorded baseline |
 | 10 | Is `sfmCameraPriorWeight=10.0` right? Never A/B'd | Two runs of the miniature fixture at `1.0` and `10.0`, judged on registered-camera census |
 | 11 | Is `sfmDetectorSensitivity=Ultra` right on turbid imagery? A staff caution exists that Ultra manufactures noise points; no Ultra-vs-High A/B has been run on this rig | Miniature-fixture A/B at `Ultra` vs `High` |
 | 12 | Does `sfmImageDownscaleFactor` > 1 help or hurt on 12 MP underwater stills? Pinned at `1` and never varied | Miniature-fixture A/B at `1` vs `2` |
 | 13 | PD-6 attribution: Division vs the accuracy columns vs orientation-prior removal — which caused the scale repair? | A Brown3 + explicit-loose-priors isolation cell on zone_1 (~70 min); designed, never run |
 | 14 | What does `sfmCameraDepthmapWeight` (pinned `0.05`, undocumented) weight? | A/B on the smoke fixture at `0.05` vs `0.5`; or probe #1 to confirm the key is even read |
 | 15 | Are the params-XML key families (`mvsFlt*`, `xmp*`, `if*`, `Mvs*Export*`, `ortho*`, `lod*`, `classification*`) accepted by `-set` at all? | Probe #1 on one key from each family |
-| 16 | Which of `txtFillInUntextoredParts` (documented, typo'd) and `txtFillInUntexturedParts` (binary, correct) is live? | Probe #1 on both |
-| 17 | Are the AdaptiveTexelSize enum selectors really `unwrapMinTexelSizeType` / `unwrapMaxTexelSizeType`? | Export an AdaptiveTexelSize preset from the GUI Unwrap dialog and read the key names |
+| 16 | Which of `txtFillInUntextoredParts` (documented, typo'd) and `txtFillInUntexturedParts` (binary, correct) is live? **Storage half answered 2026-10-02**: the owner's GUI export of the texture dialog writes `txtFillInUntexturedParts` (and `txtFillInUncoloredParts`) - the correct spelling is the one the dialog serialises (`_gui_reference/texture_AdaptiveTexelSize.xml`); whether the engine reads it is still probe #1 | Probe #1 on both |
+| 17 | ~~Are the AdaptiveTexelSize enum selectors really `unwrapMinTexelSizeType` / `unwrapMaxTexelSizeType`?~~ **RESOLVED 2026-10-02**: the owner's GUI export of the Unwrap dialog in `AdaptiveTexelSize` style names exactly those two keys (`1` / `0`) [VERIFIED-by-inspection: `_gui_reference/unwrap_AdaptiveTexelSize.xml`] | - |
 | 18 | Is aspect ratio `inpAspect` rather than the Help's duplicated `inpSkew`? | `-editInputSelection "inpAspect=1.01"` on one image, `-exportXMP`, read the aspect back |
 | 19 | What are the value mappings for `ifKGrp` (calibration group mode) and `ifKmode` — the flight-log dialog's *Euler angles order* and *Camera mount*? Neither string is in any install file; `ifKmode` is not even in the binary | (a) Set both dropdowns in the GUI Import Trajectory dialog, save params, diff against the current template — one minute, needs the GUI. (b) Headless: align the smoke fixture at several `ifKmode` values and read camera attitudes out of the pose XMPs (~2 min/cell). Neither run |
 | 20 | Is there a `-set` key for **GPUs to use**? The GUI has the control; only `appBtnGPUs` / `gpuId` were found | Change the GUI selection and diff an exported `.rcconfig` |
@@ -2779,7 +2897,7 @@ by value.
 | 30 | Does a `-set` value survive `-newScene`? (Assumed yes from global storage, never isolated) | `-set`, `-newScene`, probe #1 |
 | 31 | `lisPreferImagesAsFeatureSource` — pinned `false`, never probed (wave-3 cell E3) | Only matters if LiDAR enters the pipeline; skip until then |
 | 32 | Image Layers (`ImageLayerForColoring` / `ImageLayerForTexturing`) has never been exercised through this CLI, yet it is the agreed eventual mechanism for "align on originals, texture from enhanced" | Build a two-layer scene on the miniature fixture and set the two keys |
-| 33 | The `mvs*` reconstruction family is never pinned — `GenerateModel.bat` meshes on instance defaults. Standing gap, not a decision | Pin the 22 documented `mvs*` keys in a params replay analogous to `AlignmentParams.xml` |
+| 33 | The `mvs*` reconstruction family is never pinned - `GenerateModel.bat` meshes on instance defaults. Standing gap, not a decision. **The replay exists since 2026-10-02** (`:applyReconstruction`, sec. 10.6); only the owner's GUI export of the Reconstruction panel, saved as `Metadata\ReconstructionParams.xml`, is missing | Export the panel from the GUI once |
 | 34 | `-selectImage` regexp dialect: the Help documents regexp + set operators; only literal full paths select anything here. This gates how selections for `-editInputSelection` are composed | Forum-mine for a staff reply (standing follow-up since 2026-07-23); or bisect the dialect further |
 | 35 | What does `mvsFltSimplificationType=3` mean? Epic's shipped `simplify.xml` uses it and carries **both** `…TargetTrisCountAbs` and `…TargetTrisCountRel`; this repo only ever uses `0`↔Abs and `1`↔Rel | Run `-simplify` with Epic's shipped preset on the miniature model and count output triangles against 1,000,000 and against 10% |
 | 36 | Do the `ifu*` import-accuracy keys (`ifuPosX/Y/Z`, `ifuRotY/P/R`, `ifuRotEnable`) actually carry the Import Trajectory accuracy block, and do they override or compose with the global `sfmCameraPriorAccuracy*` keys? Both families are currently unset in production (§8.5, §13.3) | Set the Import Trajectory accuracy fields in the GUI, save the params, and diff against the current `FlightLogParams.xml` — one minute, needs the GUI |

@@ -1228,7 +1228,8 @@ the repo root — these ROV entries are *not* in the shipped database:
 <camera model="ZCAM F7 16-35mm III Lower"    ccdWidth="37.09"><lens type="division" focal="16" c1="0"/></camera>
 <camera model="Zeus Plus" ccdWidth="11.0"/>
 ```
-[VERIFIED-by-inspection: `RealityScan_CLI/sensorsdb.xml` lines 2–12, 2026-08-04.
+[VERIFIED-by-inspection: `RealityScan_CLI/sensorsdb.xml` lines 2-12, 2026-08-04 - moved to
+`archive/sensorsdb.xml` on 2026-10-02, same bytes, still read by nothing.
 `grep -i zcam` over the shipped `C:\Program Files\Epic Games\RealityScan_2.2\sensorsdb.xml`
 returns **nothing** — an earlier draft of this document wrongly attributed these entries to
 the shipped file.]
@@ -1261,7 +1262,7 @@ them are the product's:
 |---|---|---|
 | `C:\ProgramData\Epic\RealityScan\sensorsdb.xml` | `8d426fc47b0643f388b3ac4d782e7428` | the documented one |
 | `C:\Program Files\Epic Games\RealityScan_2.2\sensorsdb.xml` | `8d426fc47b0643f388b3ac4d782e7428` | **byte-identical**, undocumented |
-| `RealityScan_CLI\sensorsdb.xml` (repo root) | `21c71b2ef839fce3760e3ac31d53e74b` | **different file** — repo reference copy, not installed, never read |
+| `RealityScan_CLI\sensorsdb.xml` (repo root; `archive\sensorsdb.xml` since 2026-10-02) | `21c71b2ef839fce3760e3ac31d53e74b` | **different file** - repo reference copy, not installed, never read |
 
 [VERIFIED-by-inspection, 2026-08-04] [OPEN] Which of the two product copies the running app
 reads is untested, and invisible while they stay identical. Cheapest probe: add a
@@ -1813,7 +1814,8 @@ subsets, one variant per row, scored on registered cameras:**
 | `clahe_c2_t4` | 124 / 400 | 31.0 % |
 | **`baseline`** (no preprocessing) | **0 / 400** | **failed to form any component** |
 
-[VERIFIED: 2026-07-21 zone_9 A/B, `testing/run_zone9_tests.py` phase 2; table reproduced
+[VERIFIED: 2026-07-21 zone_9 A/B, `run_zone9_tests.py` phase 2 (archived 2026-10-04:
+`archive/campaign_drivers/run_zone9_tests.py`); table reproduced
 from `docs/code-review-2026-07.md` §"Preprocessing, measured then baked in"; defaults
 recorded in `modules/preprocess_images/preprocess_images.py`]
 
@@ -1827,7 +1829,8 @@ Three things the full grid says that the headline does not:
    16×16 → 41.8 %. Neither neighbour is a safe substitute.
    Gray-world white balance **actively hurts** (33.8 % vs 59.8 % at the same clip/tile).
 
-The variant grid (`testing/preprocess_variants.py`): round 1 = `baseline`, `clahe_c2_t8`,
+The variant grid (`archive/campaign_drivers/preprocess_variants.py`, archived 2026-10-04 with
+the harness; the transforms themselves live in `modules/preprocess_images`): round 1 = `baseline`, `clahe_c2_t8`,
 `clahe_c4_t8`, `wb_clahe_c2_t8`; refinement around the winner = clip/2, clip×1.5, tile 4,
 tile 16, white-balance flip. Scoring metric: **registered / total images**, read from the
 pose-XMP sidecar count, with component count and runtime as tiebreakers — never keypoint
